@@ -213,7 +213,9 @@ tr.cancelled td.strike{text-decoration:line-through;color:var(--muted)}
 .rv-lbl{font-size:.76rem;color:var(--muted)}
 .rj-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
 .rj-form input{min-width:200px;padding:5px 8px}
-.kind-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.kind-edit{display:block;margin-top:6px;border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:.82rem;cursor:pointer;text-align:left}
+.kind-edit:hover,.kind-edit:focus-visible{color:var(--accent-strong);text-decoration:underline}
+.kind-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;max-width:220px}
 .kind-form select{padding:5px 8px}
 .kind-form label{display:inline-flex;gap:4px;align-items:center;font-size:.88rem}
 .by{display:block;font-size:.78rem;color:var(--muted)}
@@ -642,9 +644,9 @@ function reviewSeg(l, t){
     <button type="submit" class="small danger">ยืนยันไม่อนุมัติ</button><button type="button" class="small ghost" data-act="cancel">ปิด</button></form>` : "";
   return `<div class="seg" role="group" aria-label="${t==="cx"?"พิจารณาคำขอยกเลิก":"พิจารณาใบลา"}">${btns}</div>${form}`;
 }
-// HR แก้ไขประเภทการลา: ปุ่ม “แก้ไขประเภท” → ฟอร์มเลือกประเภท (+ ฉุกเฉิน เฉพาะลากิจส่วนตัว)
+// HR แก้ไขประเภทการลา: ลิงก์ “✎ แก้ไขประเภท” ใต้ป้ายประเภท → ฟอร์มเลือกประเภท (+ ฉุกเฉิน เฉพาะลากิจส่วนตัว)
 function kindEditHtml(l){
-  if(S.confirmKey!=="kind:"+l.id) return `<button class="small ghost" data-act="ask" data-k="kind:${esc(l.id)}">แก้ไขประเภท</button>`;
+  if(S.confirmKey!=="kind:"+l.id) return `<button type="button" class="kind-edit" data-act="ask" data-k="kind:${esc(l.id)}"><span aria-hidden="true">✎</span> แก้ไขประเภท</button>`;
   const opts=Object.keys(KINDS).map(k=>`<option value="${k}" ${l.kind===k?"selected":""}>${KINDS[k].label}</option>`).join("");
   return `<form class="kind-form" id="kindForm" data-id="${esc(l.id)}"><select id="kd_kind" aria-label="ประเภทการลา">${opts}</select>
     <label id="kd_emerg_w" ${l.kind==="personal"?"":"hidden"}><input type="checkbox" id="kd_emerg" ${l.emergency?"checked":""}>ฉุกเฉิน</label>
@@ -672,8 +674,8 @@ function viewPending(){
   const range=l=>`${thDate(l.start)}${l.end!==l.start?" – "+thDate(l.end):""}${halfTxt(l)?` <small class="muted">(${halfTxt(l)})</small>`:""}`;
   const left=l=>{ const b=balances(l._p, l.fy)[l.kind]; return b?`<span class="by">คงเหลือ ${fmtN(b.left)} วัน${b.left-Number(l.days||0)<0?` · <b style="color:var(--danger)">เกินสิทธิ์</b>`:""}</span>`:""; };
   const head=last=>`<thead><tr><th>ชื่อ-สกุล</th><th>ประเภท</th><th>วันที่ลา</th><th class="num">วันทำการ</th><th>${last}</th><th>การพิจารณา</th></tr></thead>`;
-  const rowsL=lv.map(l=>`<tr class="is-pending"><td>${who(l)}</td><td>${pill(l)}</td><td>${range(l)}</td><td class="num">${fmtN(l.days)}${left(l)}</td>
-    <td style="white-space:normal;min-width:160px">${esc(l.note||"-")}${l.docNo?`<br><small class="muted">เลขที่ ${esc(l.docNo)}</small>`:""}<span class="by">ยื่นโดย ${esc(l.recordedBy||l._p.name)}</span></td><td><div class="rv-stack">${reviewSeg(l,"leave")}${kindEditHtml(l)}</div></td></tr>`).join("");
+  const rowsL=lv.map(l=>`<tr class="is-pending"><td>${who(l)}</td><td>${pill(l)}${kindEditHtml(l)}</td><td>${range(l)}</td><td class="num">${fmtN(l.days)}${left(l)}</td>
+    <td style="white-space:normal;min-width:160px">${esc(l.note||"-")}${l.docNo?`<br><small class="muted">เลขที่ ${esc(l.docNo)}</small>`:""}<span class="by">ยื่นโดย ${esc(l.recordedBy||l._p.name)}</span></td><td><div class="rv-stack">${reviewSeg(l,"leave")}</div></td></tr>`).join("");
   return `<div><h2>รอพิจารณา</h2><span class="muted">กดปุ่มที่รายการเพื่อเปลี่ยนสถานะ ถ้าเลือก “ไม่อนุมัติ” ต้องระบุเหตุผล · นับเป็นวันลาเฉพาะรายการที่อนุมัติ</span></div>
   <div class="stats"><div class="stat pend"><span class="lbl"><i></i>ใบลารอพิจารณา</span><span class="val">${lv.length}<small>รายการ</small></span></div></div>
   ${lv.length?`<div class="tbl-wrap"><table>${head("หมายเหตุ")}<tbody>${rowsL}</tbody></table></div>`:`<div class="panel empty"><h3>ไม่มีใบลาที่รอพิจารณา</h3></div>`}`;
@@ -816,7 +818,7 @@ function leaveTable(p, fy, editable){
     const more = l.cancelled ? `<button class="small ghost" data-act="ask" data-k="rst:${id}">คืนสถานะ</button>`
       : l.status==="approved" && l.cx!=="pending" ? `<button class="small ghost" data-act="ask" data-k="cxl:${id}">ยกเลิกวันลา</button>` : "";
     return `<div class="rv-stack">${l.cancelled?"":reviewSeg(l,"leave")}${l.cx?`<span class="rv-lbl">คำขอยกเลิก (${cxRange(l)})</span>${reviewSeg(l,"cx")}`:""}
-      ${k==="kind:"+l.id?kindEditHtml(l):`<span class="confirm">${more}${kindEditHtml(l)}<button class="small ghost" data-act="ask" data-k="del:${id}">ลบ</button></span>`}</div>`;
+      <span class="confirm">${more}<button class="small ghost" data-act="ask" data-k="del:${id}">ลบ</button></span></div>`;
   };
   // บุคลากร: ถอนใบลาที่รอพิจารณา · ขอยกเลิกวันลาที่อนุมัติแล้ว · ถอนคำขอยกเลิก
   const myActions = l => {
@@ -836,7 +838,7 @@ function leaveTable(p, fy, editable){
   };
   const rowCls = l => l.cancelled ? "cancelled" : l.status==="rejected" ? "rejected" : (l.status==="pending"||l.cx==="pending") ? "is-pending" : "";
   return `<div class="tbl-wrap"><table><thead><tr><th>ประเภท</th><th>ตั้งแต่</th><th>ถึง</th><th class="num">วันทำการ</th><th>หมายเหตุ</th><th>สถานะ</th><th>${editable?"การพิจารณา":""}</th></tr></thead><tbody>
-  ${ls.map(l=>{ const K=KINDS[l.kind]||{cls:"neutral",label:esc(l.kind||"?")}; return `<tr class="${rowCls(l)}"><td><span class="pill ${K.cls}">${K.label}</span>${l.emergency?` <span class="pill warn">ฉุกเฉิน</span>`:""}${l.cancelled?` <span class="pill neutral">ยกเลิกแล้ว</span>`:""}</td>
+  ${ls.map(l=>{ const K=KINDS[l.kind]||{cls:"neutral",label:esc(l.kind||"?")}; return `<tr class="${rowCls(l)}"><td><span class="pill ${K.cls}">${K.label}</span>${l.emergency?` <span class="pill warn">ฉุกเฉิน</span>`:""}${l.cancelled?` <span class="pill neutral">ยกเลิกแล้ว</span>`:""}${editable?kindEditHtml(l):""}</td>
     <td class="strike">${thDate(l.start)}${l.half&&l.half!=="full"?` <small class="muted">(${l.half==="am"?"ครึ่งเช้า":"ครึ่งบ่าย"})</small>`:""}</td><td class="strike">${thDate(l.end)}</td>
     <td class="num strike">${fmtN(l.days)}</td><td style="white-space:normal;min-width:160px">${esc(l.note||"")}${l.docNo?`<br><small class="muted">เลขที่ ${esc(l.docNo)}</small>`:""}${l.cancelled?`<br><small class="cxl-note">ยกเลิก${l.cancelledAt?" "+thDate(l.cancelledAt):""}${l.cancelledBy?" โดย "+esc(l.cancelledBy):""}: ${esc(l.cancelReason||"-")}</small>`:l.cx?`<br><small class="muted">เหตุผลที่ขอยกเลิก: ${esc(l.cancelReason||"-")}</small>`:""}</td>
     <td style="white-space:normal;min-width:150px">${statusCell(l)}</td><td>${editable?hrActions(l):myActions(l)}</td></tr>`; }).join("")}
