@@ -143,6 +143,16 @@
       await click('[data-act="tab"][data-v="summary"]');
       await click(`[data-act="person"][data-id="${bRow[0]}"]`);
       ok('person view shows balances', /คงเหลือ/.test(text()));
+      const kBtn = document.querySelector('[data-act="ask"][data-k^="kind:"]');
+      ok('edit-kind button shown', !!kBtn);
+      const kId = kBtn.dataset.k.slice(5);
+      await click(kBtn);
+      await setv('#kd_kind', 'personal', 'change');
+      ok('emergency option shown for personal', !$('#kd_emerg_w').hidden);
+      $('#kd_emerg').checked = true;
+      $('#kindForm').requestSubmit(); await wait(250);
+      const kRow = m.ss.getSheetByName('การลา')._s.rows.concat(m.ss.getSheetByName('รอพิจารณา') ? m.ss.getSheetByName('รอพิจารณา')._s.rows : []).find(r => r[0] === kId);
+      ok('leave kind changed', kRow && kRow[3] === 'personal' && kRow[4] === true, kRow);
       const askBtn = document.querySelector('[data-act="ask"][data-k^="del:"]');
       await click(askBtn); await click('[data-act="del-leave"]'); await wait(200);
       ok('delete leave', leaves().length === 2, leaves().length);

@@ -213,6 +213,9 @@ tr.cancelled td.strike{text-decoration:line-through;color:var(--muted)}
 .rv-lbl{font-size:.76rem;color:var(--muted)}
 .rj-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
 .rj-form input{min-width:200px;padding:5px 8px}
+.kind-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.kind-form select{padding:5px 8px}
+.kind-form label{display:inline-flex;gap:4px;align-items:center;font-size:.88rem}
 .by{display:block;font-size:.78rem;color:var(--muted)}
 .reason{display:block;font-size:.8rem;color:var(--danger);white-space:normal}
 tr.is-pending{background:color-mix(in srgb,var(--pend-soft) 40%,transparent)}
@@ -639,6 +642,14 @@ function reviewSeg(l, t){
     <button type="submit" class="small danger">ยืนยันไม่อนุมัติ</button><button type="button" class="small ghost" data-act="cancel">ปิด</button></form>` : "";
   return `<div class="seg" role="group" aria-label="${t==="cx"?"พิจารณาคำขอยกเลิก":"พิจารณาใบลา"}">${btns}</div>${form}`;
 }
+// HR แก้ไขประเภทการลา: ปุ่ม “แก้ไขประเภท” → ฟอร์มเลือกประเภท (+ ฉุกเฉิน เฉพาะลากิจส่วนตัว)
+function kindEditHtml(l){
+  if(S.confirmKey!=="kind:"+l.id) return `<button class="small ghost" data-act="ask" data-k="kind:${esc(l.id)}">แก้ไขประเภท</button>`;
+  const opts=Object.keys(KINDS).map(k=>`<option value="${k}" ${l.kind===k?"selected":""}>${KINDS[k].label}</option>`).join("");
+  return `<form class="kind-form" id="kindForm" data-id="${esc(l.id)}"><select id="kd_kind" aria-label="ประเภทการลา">${opts}</select>
+    <label id="kd_emerg_w" ${l.kind==="personal"?"":"hidden"}><input type="checkbox" id="kd_emerg" ${l.emergency?"checked":""}>ฉุกเฉิน</label>
+    <button type="submit" class="small primary">บันทึก</button><button type="button" class="small ghost" data-act="cancel">ปิด</button></form>`;
+}
 const cxRange = l => l.cxFrom ? `${thDate(l.cxFrom)}${l.cxTo&&l.cxTo!==l.cxFrom?" – "+thDate(l.cxTo):""}` : "ทั้งรายการ";
 // คอลัมน์สถานะ: ผลพิจารณาใบลา + คำขอยกเลิก (ถ้ามี)
 function statusCell(l){
@@ -662,7 +673,7 @@ function viewPending(){
   const left=l=>{ const b=balances(l._p, l.fy)[l.kind]; return b?`<span class="by">คงเหลือ ${fmtN(b.left)} วัน${b.left-Number(l.days||0)<0?` · <b style="color:var(--danger)">เกินสิทธิ์</b>`:""}</span>`:""; };
   const head=last=>`<thead><tr><th>ชื่อ-สกุล</th><th>ประเภท</th><th>วันที่ลา</th><th class="num">วันทำการ</th><th>${last}</th><th>การพิจารณา</th></tr></thead>`;
   const rowsL=lv.map(l=>`<tr class="is-pending"><td>${who(l)}</td><td>${pill(l)}</td><td>${range(l)}</td><td class="num">${fmtN(l.days)}${left(l)}</td>
-    <td style="white-space:normal;min-width:160px">${esc(l.note||"-")}${l.docNo?`<br><small class="muted">เลขที่ ${esc(l.docNo)}</small>`:""}<span class="by">ยื่นโดย ${esc(l.recordedBy||l._p.name)}</span></td><td>${reviewSeg(l,"leave")}</td></tr>`).join("");
+    <td style="white-space:normal;min-width:160px">${esc(l.note||"-")}${l.docNo?`<br><small class="muted">เลขที่ ${esc(l.docNo)}</small>`:""}<span class="by">ยื่นโดย ${esc(l.recordedBy||l._p.name)}</span></td><td><div class="rv-stack">${reviewSeg(l,"leave")}${kindEditHtml(l)}</div></td></tr>`).join("");
   return `<div><h2>รอพิจารณา</h2><span class="muted">กดปุ่มที่รายการเพื่อเปลี่ยนสถานะ ถ้าเลือก “ไม่อนุมัติ” ต้องระบุเหตุผล · นับเป็นวันลาเฉพาะรายการที่อนุมัติ</span></div>
   <div class="stats"><div class="stat pend"><span class="lbl"><i></i>ใบลารอพิจารณา</span><span class="val">${lv.length}<small>รายการ</small></span></div></div>
   ${lv.length?`<div class="tbl-wrap"><table>${head("หมายเหตุ")}<tbody>${rowsL}</tbody></table></div>`:`<div class="panel empty"><h3>ไม่มีใบลาที่รอพิจารณา</h3></div>`}`;
@@ -805,7 +816,7 @@ function leaveTable(p, fy, editable){
     const more = l.cancelled ? `<button class="small ghost" data-act="ask" data-k="rst:${id}">คืนสถานะ</button>`
       : l.status==="approved" && l.cx!=="pending" ? `<button class="small ghost" data-act="ask" data-k="cxl:${id}">ยกเลิกวันลา</button>` : "";
     return `<div class="rv-stack">${l.cancelled?"":reviewSeg(l,"leave")}${l.cx?`<span class="rv-lbl">คำขอยกเลิก (${cxRange(l)})</span>${reviewSeg(l,"cx")}`:""}
-      <span class="confirm">${more}<button class="small ghost" data-act="ask" data-k="del:${id}">ลบ</button></span></div>`;
+      ${k==="kind:"+l.id?kindEditHtml(l):`<span class="confirm">${more}${kindEditHtml(l)}<button class="small ghost" data-act="ask" data-k="del:${id}">ลบ</button></span>`}</div>`;
   };
   // บุคลากร: ถอนใบลาที่รอพิจารณา · ขอยกเลิกวันลาที่อนุมัติแล้ว · ถอนคำขอยกเลิก
   const myActions = l => {
@@ -1442,6 +1453,7 @@ document.addEventListener("change", ev => {
   if(id==="sgroup"){ S.sGroup=ev.target.value; resetPages(); render(); }
   if(id==="astatus"){ S.aStatus=ev.target.value; resetPages(); render(); }
   if(id==="cxl_from"||id==="cxl_to"){ cxlUpdate(); return; }
+  if(id==="kd_kind"){ const w=document.getElementById("kd_emerg_w"); if(w) w.hidden=ev.target.value!=="personal"; return; }
   if(id==="s_group"){ captureStaffForm(); if(!sectionsOf(S.editStaff.group).includes(S.editStaff.section)) S.editStaff.section=""; render(); }
 });
 document.addEventListener("change", ev => {
@@ -1482,6 +1494,12 @@ document.addEventListener("submit", async ev => {
     try{ if(r.whole) await call(fn, f.dataset.id, reason); else await call(fn, f.dataset.id, reason, r.from, r.to);
       toast(!S.isHR ? "ส่งคำขอยกเลิกแล้ว รอ HR พิจารณา"
         : r.whole?"ยกเลิกวันลาแล้ว วันที่ยกเลิกไม่นับเป็นวันลา":`ยกเลิก ${thDate(r.from)}${r.from!==r.to?" – "+thDate(r.to):""} แล้ว วันที่เหลือยังนับเป็นวันลา`); }catch(e){}
+    return;
+  }
+  if(f.id==="kindForm"){
+    const kind=document.getElementById("kd_kind").value, em=kind==="personal" && !!document.getElementById("kd_emerg")?.checked;
+    S.confirmKey=null;
+    try{ await call("changeLeaveKind", f.dataset.id, kind, em); toast(`แก้ไขประเภทเป็น ${KINDS[kind].label} แล้ว`); }catch(e){}
     return;
   }
   if(f.id==="rjForm"){

@@ -593,6 +593,18 @@ function reviewLeave(token, leaveId, status, reason) {
   return { data: buildData_(s) };
 }
 
+// HR แก้ไขประเภทการลา (ลาป่วย / ลากิจส่วนตัว / ลาพักผ่อน) ของใบลาเดิม · ฉุกเฉินใช้ได้เฉพาะลากิจส่วนตัว
+// วันที่ จำนวนวัน และสถานะการพิจารณาคงเดิม
+function changeLeaveKind(token, leaveId, kind, emergency) {
+  var s = requireHR_(token);
+  if (!KIND_CODES[kind]) throw new Error('ประเภทการลาไม่ถูกต้อง');
+  withLock_(function () {
+    var x = leaveAnyCtx_(leaveId);
+    x.sh.getRange(x.row, 4, 1, 2).setValues([[kind, kind === 'personal' && !!emergency]]);
+  });
+  return { data: buildData_(s) };
+}
+
 function deleteLeave(token, leaveId) {
   var s = requireHR_(token);
   withLock_(function () { deleteWhere_(SH.LEAVES, 1, leaveId); deleteWhere_(SH.PENDING, 1, leaveId); });
@@ -1110,7 +1122,7 @@ function apiFn_(name) {
   var api = {
     login: login, logout: logout, bootstrap: bootstrap, changePassword: changePassword,
     saveStaff: saveStaff, deleteStaff: deleteStaff, resetPassword: resetPassword,
-    addLeave: addLeave, deleteLeave: deleteLeave, cancelLeave: cancelLeave, restoreLeave: restoreLeave, saveCarry: saveCarry, saveTypes: saveTypes,
+    addLeave: addLeave, deleteLeave: deleteLeave, changeLeaveKind: changeLeaveKind, cancelLeave: cancelLeave, restoreLeave: restoreLeave, saveCarry: saveCarry, saveTypes: saveTypes,
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
     addHoliday: addHoliday, deleteHoliday: deleteHoliday, exportSheet: exportSheet, updateStatus: updateStatus

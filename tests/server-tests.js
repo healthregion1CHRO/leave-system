@@ -80,6 +80,13 @@ window.runServerTests = function () {
     sheet('การลา').appendRow(['manual1', st.id, 'x', 'ลาป่วย', false, '2026-11-10', '2026-11-10', 'full', 1, 2570, '', '', 'x', '']);
     d = A.bootstrap(T).data;
     ok('Thai kind alias mapped', d.leaves.find(x => x.id === 'manual1').kind === 'sick');
+    d = A.changeLeaveKind(T, 'manual1', 'personal', true).data;
+    ok('changeLeaveKind', d.leaves.find(x => x.id === 'manual1').kind === 'personal' && d.leaves.find(x => x.id === 'manual1').emergency === true);
+    d = A.changeLeaveKind(T, 'manual1', 'vacation', true).data;
+    ok('changeLeaveKind drops emergency for non-personal', d.leaves.find(x => x.id === 'manual1').kind === 'vacation' && !d.leaves.find(x => x.id === 'manual1').emergency);
+    ok('changeLeaveKind bad kind', throws(() => A.changeLeaveKind(T, 'manual1', 'xx'), /ประเภท/));
+    ok('changeLeaveKind HR only', throws(() => A.changeLeaveKind(SL.token, 'manual1', 'sick')));
+    ok('API exposes changeLeaveKind', !!A.apiFn_('changeLeaveKind'));
     d = A.deleteLeave(T, 'manual1').data;
     ok('deleteLeave', !d.leaves.some(x => x.id === 'manual1') && d.leaves.length === 1);
 
