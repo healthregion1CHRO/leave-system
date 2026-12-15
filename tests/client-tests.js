@@ -389,19 +389,39 @@
       ok('day: tick all writes every unchecked person', att().filter(r => r[2] === '2026-12-01').length >= 3 && /มาทำงาน \(ติ๊กแล้ว\)/.test(text()), att().length);
       await click('[data-act="wc-untick-all"]'); await wait(150);
       ok('day: untick all clears the day', !att().some(r => r[2] === '2026-12-01'));
-      // อำนวยการ: เมนูรายชื่อบุคลากร เพิ่ม/ลบได้
+      // อำนวยการ: ขอเพิ่ม/ขอลบ → HR อนุมัติ
+      const sreqRows = () => (m.ss.getSheetByName('คำขอบุคลากร') ? m.ss.getSheetByName('คำขอบุคลากร')._s.rows.slice(1) : []);
       await click('[data-act="tab"][data-v="staff"]');
-      ok('officer staff tab: no edit on HR row', /จัดการโดย HR/.test($('#app').innerText) && !!$('[data-act="new-staff"]'));
+      ok('officer staff tab: request buttons only', /ขอเพิ่มบุคลากร/.test($('#app').innerText) && /จัดการโดย HR/.test($('#app').innerText) && !$('#app [data-act="edit-staff"]') && !!$('#app [data-act="ask-del-staff"]'));
       await click('[data-act="new-staff"]');
       const fields = [...document.querySelectorAll('#staffForm input, #staffForm select')].map(x => x.id);
-      ok('officer staff form: name + type only', JSON.stringify(fields) === '["s_name","s_type"]', JSON.stringify(fields));
-      await setv('#s_name', 'นายทดลอง เพิ่มใหม่', 'input'); await setv('#s_type', 'temp');
+      ok('officer request form: name + type + reason', JSON.stringify(fields) === '["s_name","s_type","s_reason"]', JSON.stringify(fields));
+      await setv('#s_name', 'นายทดลอง ขอเพิ่ม', 'input'); await setv('#s_type', 'temp'); await setv('#s_reason', 'บรรจุใหม่', 'input');
       $('#staffForm').requestSubmit(); await wait(250);
-      ok('officer adds staff (name + type, no password yet)', staffRow('นายทดลอง เพิ่มใหม่') && staffRow('นายทดลอง เพิ่มใหม่')[7] === 'บุคลากร' && staffRow('นายทดลอง เพิ่มใหม่')[6] === 'temp' && !staffRow('นายทดลอง เพิ่มใหม่')[10], JSON.stringify(staffRow('นายทดลอง เพิ่มใหม่')));
-      const nid = staffRow('นายทดลอง เพิ่มใหม่')[0];
-      await click(`[data-act="ask-del-staff"][data-id="${nid}"]`);
+      ok('officer add → request only', !staffRow('นายทดลอง ขอเพิ่ม') && sreqRows().some(r => r[1] === 'ขอเพิ่ม' && r[3] === 'นายทดลอง ขอเพิ่ม' && r[8] === 'รอ HR อนุมัติ') && /คำขอของฉัน/.test($('#app').innerText), JSON.stringify(sreqRows()));
+      const gid = staffRow('นายกิตติ ก้อนแก้ว')[0];
+      await click(`[data-act="ask-del-staff"][data-id="${gid}"]`);
+      await setv('#del_reason', 'ย้ายหน่วยงาน', 'input');
       await click('#confirmDel'); await wait(250);
-      ok('officer deletes staff', !staffRow('นายทดลอง เพิ่มใหม่'));
+      ok('officer delete → request only', !!staffRow('นายกิตติ ก้อนแก้ว') && sreqRows().some(r => r[1] === 'ขอลบ' && r[2] === gid) && /ขอลบแล้ว/.test($('#app').innerText));
+      ok('officer staff tab badge = 2', ($('#tabs [data-v="staff"] .tab-badge') || {}).textContent === '2');
+      await click('[data-act="logout"]'); await wait(150);
+      await login('นายทดสอบ ผู้ดูแล', 'hrpass123');
+      ok('HR staff tab badge = 2', ($('#tabs [data-v="staff"] .tab-badge') || {}).textContent === '2');
+      await click('[data-act="tab"][data-v="staff"]');
+      ok('HR sees request panel', /คำขอจากอำนวยการ/.test($('#app').innerText) && document.querySelectorAll('[data-act="sreq-ok"]').length === 2);
+      const addId = sreqRows().find(r => r[1] === 'ขอเพิ่ม')[0], delId = sreqRows().find(r => r[1] === 'ขอลบ')[0];
+      await click(`[data-act="sreq-ok"][data-id="${addId}"]`); await wait(200);
+      ok('HR approve add → staff created', staffRow('นายทดลอง ขอเพิ่ม') && staffRow('นายทดลอง ขอเพิ่ม')[6] === 'temp' && sreqRows().find(r => r[0] === addId)[8] === 'อนุมัติ');
+      await click(`[data-act="sreq-rj"][data-id="${delId}"]`);
+      await setv('#sreq_rj', 'ยังปฏิบัติงาน', 'input');
+      $('#sreqRjForm').requestSubmit(); await wait(200);
+      ok('HR reject del → staff kept', !!staffRow('นายกิตติ ก้อนแก้ว') && sreqRows().find(r => r[0] === delId)[8] === 'ไม่อนุมัติ' && sreqRows().find(r => r[0] === delId)[11] === 'ยังปฏิบัติงาน' && !$('#tabs [data-v="staff"] .tab-badge'));
+      await click('[data-act="logout"]'); await wait(150);
+      await login('นางอำนวย ตรวจงาน', OF_CID);
+      if ($('#pwForm')) await click('[data-act="pw-close"]');
+      await click('[data-act="tab"][data-v="staff"]');
+      ok('officer sees results', /อนุมัติแล้ว/.test($('#app').innerText) && /ไม่อนุมัติ/.test($('#app').innerText) && /ยังปฏิบัติงาน/.test($('#app').innerText));
       await click('[data-act="tab"][data-v="mine"]');
       ok('officer can open own leave page', /การลาของฉัน/.test($('#app').innerText));
     } catch (e) { log.push('CRASH ' + e.stack); }

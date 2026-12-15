@@ -11,7 +11,8 @@ var SH = {
   CARRY: 'ยอดยกมา',
   TYPES: 'สิทธิ์การลา',
   HOLIDAYS: 'วันหยุด',
-  ATTEND: 'เช็ควันทำงาน', // ติ๊กมาทำงานรายวัน (HR / อำนวยการ) — สร้างเองเมื่อใช้ครั้งแรก
+  ATTEND: 'เช็ควันทำงาน',
+  SREQ: 'คำขอบุคลากร', // อำนวยการขอเพิ่ม/ลบบุคลากร → HR อนุมัติ — สร้างเองเมื่อใช้ครั้งแรก // ติ๊กมาทำงานรายวัน (HR / อำนวยการ) — สร้างเองเมื่อใช้ครั้งแรก
   SETTINGS: 'ตั้งค่า'
 };
 var STAFF_HEAD = ['id', 'ชื่อ-สกุล', 'ตำแหน่ง', 'ระดับ', 'กลุ่มงาน', 'งาน', 'ประเภทบุคลากร', 'บทบาท',
@@ -425,22 +426,14 @@ function rebind_(token, s, salt) {
 }
 
 // ---------------------------------------------------------------- API: HR
-// HR = จัดการบุคลากรได้ทุกคน · อำนวยการ = เพิ่ม/แก้ไข/ลบบุคลากรทั่วไปได้ แต่ตั้งบทบาทไม่ได้
-// และแตะบัญชี HR หรืออำนวยการคนอื่นไม่ได้ (กันการยกสิทธิ์ตัวเองหรือรีเซ็ตรหัสของผู้ดูแล)
-function requireStaffAdmin_(token) {
-  var u = requireUser_(token);
-  if (!u.isHR && u.me.role !== ROLE_OFFICER) throw new Error('เฉพาะเจ้าหน้าที่ HR หรืออำนวยการเท่านั้น');
-  return u;
-}
 function saveStaff(token, st) {
-  var u = requireStaffAdmin_(token), s = u.s;
+  var s = requireHR_(token);
   st = st || {};
   var name = String(st.name || '').trim();
   if (!name) throw new Error('กรอกชื่อ-สกุล');
   var ptype = typeCode_(st.ptype);
   var role = roleOf_(st.role);
-  // อำนวยการกรอกแค่ชื่อ-สกุลและประเภท: ไม่รับเลขบัตร/รหัสผ่าน (HR เป็นผู้ตั้งรหัสผ่านให้ภายหลัง)
-  var cid = u.isHR ? digits_(st.cid) : '';
+  var cid = digits_(st.cid);
   if (cid && !validCid_(cid)) throw new Error('เลขบัตรประชาชนไม่ถูกต้อง ตรวจสอบอีกครั้ง');
   withLock_(function () {
     var rows = staffRows_();
@@ -448,11 +441,7 @@ function saveStaff(token, st) {
     if (dup.length) throw new Error('มีชื่อ "' + name + '" อยู่ในระบบแล้ว ชื่อผู้ใช้ต้องไม่ซ้ำกัน');
     if (st.id) {
       var r = findStaff_(st.id, rows);
-      if (!u.isHR) {
-        if (r.role !== 'บุคลากร' && r.id !== s.id) throw new Error('แก้ไขบัญชี HR หรืออำนวยการได้เฉพาะเจ้าหน้าที่ HR');
-        role = r.role; // อำนวยการเปลี่ยนบทบาทไม่ได้
-      }
-      if (r.id === s.id && u.isHR && role !== 'HR') throw new Error('เปลี่ยนบทบาทของตัวเองออกจาก HR ไม่ได้');
+      if (r.id === s.id && role !== 'HR') throw new Error('เปลี่ยนบทบาทของตัวเองออกจาก HR ไม่ได้');
       var sh = sheet_(SH.STAFF);
       sh.getRange(r.row, 2, 1, 7).setValues([[name, st.position || '', st.level || '', st.group || '', st.section || '', ptype, role]]);
       if (cid) {
@@ -462,27 +451,112 @@ function saveStaff(token, st) {
       }
       if (r.name !== name) renameInSheet_(SH.LEAVES, 2, 3, r.id, name), renameInSheet_(SH.PENDING, 2, 3, r.id, name), renameInSheet_(SH.CARRY, 1, 2, r.id, name);
     } else {
-      if (!cid && u.isHR) throw new Error('กรอกเลขบัตรประชาชนเพื่อใช้เป็นรหัสผ่านเริ่มต้น');
-      if (!u.isHR) role = 'บุคลากร';
-      var salt2 = cid ? Utilities.getUuid() : '';
-      var nid = appendStaff_({ name: name, position: st.position, level: st.level, group: st.group, section: st.section, ptype: ptype, role: role }, salt2, cid ? hash_(salt2, cid) : '');
-      // บุคลากรใหม่ไม่มีวันลาพักผ่อนสะสมจากปีก่อน: บันทึกยอดยกมา 0 ไม่ให้ระบบคำนวณย้อนไปถึงปีเริ่มต้น
-      var fyNow = fyOf_(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'));
-      if (fyNow > (Number(getSetting_('startFY')) || 2570)) sheet_(SH.CARRY).appendRow([nid, name, fyNow, '', '', 0]);
+      if (!cid) throw new Error('กรอกเลขบัตรประชาชนเพื่อใช้เป็นรหัสผ่านเริ่มต้น');
+      addStaffRow_({ name: name, position: st.position, level: st.level, group: st.group, section: st.section, ptype: ptype, role: role }, cid);
     }
   });
   return { data: buildData_(s) };
 }
+// เพิ่มแถวบุคลากร (cid ว่าง = ยังไม่มีรหัสผ่าน · HR ตั้งให้ภายหลังที่เมนูบัญชีผู้ใช้)
+function addStaffRow_(st, cid) {
+  var salt = cid ? Utilities.getUuid() : '';
+  var nid = appendStaff_(st, salt, cid ? hash_(salt, cid) : '');
+  // บุคลากรใหม่ไม่มีวันลาพักผ่อนสะสมจากปีก่อน: บันทึกยอดยกมา 0 ไม่ให้ระบบคำนวณย้อนไปถึงปีเริ่มต้น
+  var fyNow = fyOf_(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'));
+  if (fyNow > (Number(getSetting_('startFY')) || 2570)) sheet_(SH.CARRY).appendRow([nid, st.name, fyNow, '', '', 0]);
+  return nid;
+}
+function deleteStaffRows_(id) {
+  deleteWhere_(SH.LEAVES, 2, id);
+  deleteWhere_(SH.PENDING, 2, id);
+  deleteWhere_(SH.CARRY, 1, id);
+  deleteWhere_(SH.STAFF, 1, id);
+}
 
 function deleteStaff(token, id) {
-  var u = requireStaffAdmin_(token), s = u.s;
+  var s = requireHR_(token);
   if (id === s.id) throw new Error('ลบบัญชีของตัวเองไม่ได้');
-  if (!u.isHR && findStaff_(id).role !== 'บุคลากร') throw new Error('ลบบัญชี HR หรืออำนวยการได้เฉพาะเจ้าหน้าที่ HR');
+  withLock_(function () { deleteStaffRows_(id); });
+  return { data: buildData_(s) };
+}
+
+// ---------------------------------------------------------------- คำขอเพิ่ม/ลบบุคลากร (อำนวยการขอ → HR อนุมัติ)
+// อำนวยการเพิ่มหรือลบบุคลากรเองไม่ได้: ส่งคำขอ แล้ว HR อนุมัติ จึงเพิ่ม/ลบจริง
+var SREQ_HEAD = ['id', 'คำขอ', 'id บุคลากร', 'ชื่อ-สกุล', 'ประเภทบุคลากร', 'เหตุผล', 'ผู้ขอ', 'วันที่ขอ',
+  'สถานะ', 'ผู้พิจารณา', 'วันที่พิจารณา', 'เหตุผลที่ไม่อนุมัติ', 'id ผู้ขอ'];
+var SREQ_KIND = { add: 'ขอเพิ่ม', del: 'ขอลบ' };
+var SREQ_ST = { pending: 'รอ HR อนุมัติ', approved: 'อนุมัติ', rejected: 'ไม่อนุมัติ' };
+function sreqSh_() { return ensureHead_(ensureSheet_(SpreadsheetApp.getActive(), SH.SREQ, SREQ_HEAD, [1, 3, 6, 12, 13]), SREQ_HEAD); }
+function codeOf_(map, v) { v = String(v == null ? '' : v).trim(); for (var k in map) if (map[k] === v || k === v) return k; return ''; }
+function sreqList_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SH.SREQ);
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(function (x) { return String(x[0]).trim(); }).map(function (x, i) {
+    return { id: String(x[0]), kind: codeOf_(SREQ_KIND, x[1]), staffId: String(x[2] || ''), name: String(x[3] || ''), ptype: typeCode_(x[4]),
+      reason: String(x[5] || ''), by: String(x[6] || ''), at: dayOf_(x[7]), status: codeOf_(SREQ_ST, x[8]) || 'pending',
+      reviewedBy: String(x[9] || ''), reviewedAt: dayOf_(x[10]), rejectReason: String(x[11] || ''), byId: String(x[12] || ''), row: i + 2 };
+  });
+}
+function requestStaffChange(token, q) {
+  var u = requireUser_(token);
+  if (u.me.role !== ROLE_OFFICER) throw new Error('ส่งคำขอได้เฉพาะเจ้าหน้าที่อำนวยการ (HR เพิ่ม/ลบได้เองที่เมนูรายชื่อบุคลากร)');
+  q = q || {};
+  var kind = q.kind === 'del' ? 'del' : q.kind === 'add' ? 'add' : '';
+  if (!kind) throw new Error('ประเภทคำขอไม่ถูกต้อง');
+  var reason = String(q.reason || '').trim().slice(0, 500);
   withLock_(function () {
-    deleteWhere_(SH.LEAVES, 2, id);
-    deleteWhere_(SH.PENDING, 2, id);
-    deleteWhere_(SH.CARRY, 1, id);
-    deleteWhere_(SH.STAFF, 1, id);
+    var pend = sreqList_().filter(function (r) { return r.status === 'pending'; });
+    var row;
+    if (kind === 'add') {
+      var name = String(q.name || '').trim();
+      if (!name) throw new Error('กรอกชื่อ-สกุล');
+      if (staffRows_().some(function (r) { return normName_(r.name) === normName_(name); })) throw new Error('มีชื่อ "' + name + '" อยู่ในระบบแล้ว');
+      if (pend.some(function (r) { return r.kind === 'add' && normName_(r.name) === normName_(name); })) throw new Error('มีคำขอเพิ่ม "' + name + '" รอ HR อนุมัติอยู่แล้ว');
+      row = [Utilities.getUuid(), SREQ_KIND.add, '', name, typeCode_(q.ptype), reason];
+    } else {
+      var r = findStaff_(String(q.staffId || ''));
+      if (r.id === u.me.id) throw new Error('ขอลบบัญชีของตัวเองไม่ได้');
+      if (r.role !== 'บุคลากร') throw new Error('บัญชี HR หรืออำนวยการ ให้ติดต่อ HR โดยตรง');
+      if (pend.some(function (x) { return x.kind === 'del' && x.staffId === r.id; })) throw new Error('มีคำขอลบ "' + r.name + '" รอ HR อนุมัติอยู่แล้ว');
+      row = [Utilities.getUuid(), SREQ_KIND.del, r.id, r.name, r.ptype, reason];
+    }
+    var sh = sreqSh_();
+    sh.getRange(sh.getLastRow() + 1, 1, 1, SREQ_HEAD.length).setValues([row.concat([u.me.name, new Date(), SREQ_ST.pending, '', '', '', u.me.id])]);
+  });
+  return { data: buildData_(u.s) };
+}
+function withdrawStaffRequest(token, id) {
+  var u = requireUser_(token);
+  withLock_(function () {
+    var r = sreqList_().filter(function (x) { return x.id === id; })[0];
+    if (!r) throw new Error('ไม่พบคำขอ');
+    if (r.byId !== u.me.id) throw new Error('ถอนได้เฉพาะคำขอของตัวเอง');
+    if (r.status !== 'pending') throw new Error('คำขอนี้ HR พิจารณาแล้ว ถอนไม่ได้');
+    sreqSh_().deleteRow(r.row);
+  });
+  return { data: buildData_(u.s) };
+}
+function reviewStaffRequest(token, id, status, reason) {
+  var s = requireHR_(token), me = findStaff_(s.id);
+  if (status !== 'approved' && status !== 'rejected') throw new Error('สถานะไม่ถูกต้อง');
+  reason = String(reason || '').trim().slice(0, 500);
+  withLock_(function () {
+    var r = sreqList_().filter(function (x) { return x.id === id; })[0];
+    if (!r) throw new Error('ไม่พบคำขอ (อาจถูกถอนไปแล้ว)');
+    if (r.status !== 'pending') throw new Error('คำขอนี้พิจารณาไปแล้ว');
+    var staffId = r.staffId;
+    if (status === 'approved') {
+      if (r.kind === 'add') {
+        if (staffRows_().some(function (x) { return normName_(x.name) === normName_(r.name); })) throw new Error('มีชื่อ "' + r.name + '" อยู่ในระบบแล้ว ไม่อนุมัติคำขอนี้ได้');
+        staffId = addStaffRow_({ name: r.name, ptype: r.ptype, role: 'บุคลากร' }, '');
+      } else {
+        var t = staffRows_().filter(function (x) { return x.id === r.staffId; })[0];
+        if (t && t.id === s.id) throw new Error('ลบบัญชีของตัวเองไม่ได้');
+        if (t) deleteStaffRows_(t.id);
+      }
+    }
+    sreqSh_().getRange(r.row, 3).setValue(staffId);
+    sreqSh_().getRange(r.row, 9, 1, 4).setValues([[SREQ_ST[status], me.name, new Date(), status === 'rejected' ? reason : '']]);
   });
   return { data: buildData_(s) };
 }
@@ -923,6 +997,7 @@ function buildData_(s) {
   }
   return { me: pub(me), isHR: isHR, isOfficer: isOfficer, staff: staff.map(pub), leaves: leaves, carry: carry,
     att: isHR || isOfficer ? attList_() : [],
+    staffReqs: isHR || isOfficer ? sreqList_().map(function (r) { delete r.row; return r; }) : [],
     config: { types: types, holidays: holidays, startFY: Number(getSetting_('startFY')) || 2570, staffLocked: staffLocked_() } };
 }
 
@@ -1204,7 +1279,8 @@ function apiFn_(name) {
     addLeave: addLeave, deleteLeave: deleteLeave, changeLeaveKind: changeLeaveKind, cancelLeave: cancelLeave, restoreLeave: restoreLeave, saveCarry: saveCarry, saveTypes: saveTypes,
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
-    addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance, exportSheet: exportSheet, updateStatus: updateStatus
+    addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance,
+    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, updateStatus: updateStatus
   };
   return Object.prototype.hasOwnProperty.call(api, name) ? api[name] : null;
 }

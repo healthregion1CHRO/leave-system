@@ -231,6 +231,7 @@ table.wc-grid{border-collapse:separate;border-spacing:0;font-size:.8rem;width:ma
 .wc-grid td.wc-tk button{all:unset;cursor:pointer;display:grid;place-items:center;width:100%;height:100%;min-height:33px}
 .wc-grid td.wc-tk:hover{background:var(--ok-soft)} .wc-grid td.wc-tk button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .wc-c.in{background:var(--ok-soft)} .wc-c sup{font-size:.6rem;color:var(--ok);margin-left:1px}
+.sreq-panel{margin:12px 0;border:1.5px solid var(--pend);background:color-mix(in srgb,var(--pend-soft) 45%,var(--surface))} .sreq-panel .acts{justify-content:flex-end}
 .wc-tickbtn{font-size:.84rem;padding:4px 12px;border-radius:999px;border:1.5px dashed var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
 .wc-tickbtn.on{border:1.5px solid var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:600}
 .wc-grid th.wc-today{background:var(--accent-soft);color:var(--accent)}
@@ -496,8 +497,35 @@ const ICON = {
   user:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
 };
 // อำนวยการจัดการได้เฉพาะบุคลากรทั่วไป (และแก้ไขข้อมูลตัวเองได้) · HR จัดการได้ทุกคน
-const canEditStaff = p => S.isHR || (S.isOfficer && p && (p.role==="บุคลากร" || p.id===S.me?.id));
-const canDelStaff = p => S.isHR ? p.id!==S.me?.id : S.isOfficer && p && p.role==="บุคลากร";
+// คำขอเพิ่ม/ลบบุคลากร: อำนวยการขอ → HR อนุมัติ
+const canDelStaff = p => S.isHR ? p.id!==S.me?.id : false;
+const canReqDel = p => S.isOfficer && p && p.role==="บุคลากร" && p.id!==S.me?.id;
+const sreqPending = () => (S.staffReqs||[]).filter(r=>r.status==="pending");
+const pendingDelFor = id => sreqPending().find(r=>r.kind==="del" && r.staffId===id);
+const SREQ_LBL = {add:"ขอเพิ่ม", del:"ขอลบ"};
+const sreqStatusPill = r => r.status==="pending" ? `<span class="pill wc-pend">รอ HR อนุมัติ</span>` : r.status==="approved" ? `<span class="pill wc-in">อนุมัติแล้ว</span>` : `<span class="pill warn">ไม่อนุมัติ</span>`;
+function sreqPanel(){
+  const pend=sreqPending();
+  if(S.isHR){
+    if(!pend.length) return "";
+    return `<div class="panel sreq-panel"><h3 style="margin:0 0 8px">คำขอจากอำนวยการ <span class="tab-badge">${pend.length}</span></h3>
+      <div class="tbl-wrap"><table><thead><tr><th>คำขอ</th><th>ชื่อ-สกุล</th><th>ประเภท</th><th>เหตุผล</th><th>ผู้ขอ</th><th class="num">พิจารณา</th></tr></thead><tbody>
+      ${pend.map(r=>{ const p=S.staff.get(r.staffId), n=p?allLeaves(p).length:0, rj=S.sreqRj===r.id;
+        return `<tr><td><span class="pill ${r.kind==="add"?"wc-in":"warn"}">${SREQ_LBL[r.kind]}</span></td><td><b>${esc(r.name)}</b>${r.kind==="del"&&n?`<br><small style="color:var(--danger)">ประวัติการลา ${n} รายการจะถูกลบไปด้วย</small>`:""}</td>
+        <td>${esc((S.config.types[r.ptype]||{}).label||"-")}</td><td style="white-space:normal">${esc(r.reason)||`<span class="muted">-</span>`}</td><td>${esc(r.by)}<br><small class="muted">${thDate(r.at)}</small></td>
+        <td class="num">${rj?`<form class="row" id="sreqRjForm" data-id="${esc(r.id)}" style="gap:6px;justify-content:flex-end"><input id="sreq_rj" placeholder="เหตุผล (ไม่บังคับ)" style="max-width:180px"><button type="submit" class="small danger">ยืนยันไม่อนุมัติ</button><button type="button" class="small ghost" data-act="sreq-rj-cancel">ปิด</button></form>`
+          :`<div class="acts"><button class="small primary" data-act="sreq-ok" data-id="${esc(r.id)}">อนุมัติ</button><button class="small ghost" data-act="sreq-rj" data-id="${esc(r.id)}">ไม่อนุมัติ</button></div>`}</td></tr>`; }).join("")}
+      </tbody></table></div><p class="muted" style="font-size:.85rem;margin:6px 0 0">อนุมัติขอเพิ่ม = เพิ่มชื่อและประเภทเข้าระบบ (ยังไม่มีรหัสผ่าน: ตั้งได้ที่เมนูบัญชีผู้ใช้) · อนุมัติขอลบ = ลบบุคลากรและประวัติการลาถาวร</p></div>`;
+  }
+  const mine=(S.staffReqs||[]).filter(r=>r.byId===S.me?.id).sort((a,b)=>(b.status==="pending")-(a.status==="pending")||String(b.at).localeCompare(String(a.at))).slice(0,15);
+  if(!mine.length) return "";
+  return `<div class="panel sreq-panel"><h3 style="margin:0 0 8px">คำขอของฉัน${pend.filter(r=>r.byId===S.me?.id).length?` <span class="tab-badge">${pend.filter(r=>r.byId===S.me?.id).length}</span>`:""}</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>คำขอ</th><th>ชื่อ-สกุล</th><th>วันที่ขอ</th><th>สถานะ</th><th class="num"></th></tr></thead><tbody>
+    ${mine.map(r=>`<tr><td><span class="pill ${r.kind==="add"?"wc-in":"warn"}">${SREQ_LBL[r.kind]}</span></td><td><b>${esc(r.name)}</b>${r.reason?`<br><small class="muted">${esc(r.reason)}</small>`:""}</td><td>${thDate(r.at)}</td>
+      <td>${sreqStatusPill(r)}${r.status!=="pending"?`<br><small class="muted">${esc(r.reviewedBy)} · ${thDate(r.reviewedAt)}${r.rejectReason?" · "+esc(r.rejectReason):""}</small>`:""}</td>
+      <td class="num">${r.status==="pending"?`<button class="small ghost" data-act="sreq-withdraw" data-id="${esc(r.id)}">ถอนคำขอ</button>`:""}</td></tr>`).join("")}
+    </tbody></table></div></div>`;
+}
 const actBtns = (id, withView) => `<div class="acts">${withView?`<button class="view" data-act="person" data-id="${esc(id)}" title="ดูการลา">${ICON.eye}<span>ดู</span></button>`:""}<button class="edit" data-act="edit-staff" data-id="${esc(id)}" title="แก้ไขข้อมูลบุคลากร">${ICON.edit}<span>แก้ไข</span></button><button class="del" data-act="ask-del-staff" data-id="${esc(id)}" title="ลบบุคลากร">${ICON.trash}<span>ลบ</span></button></div>`;
 const PAGE_SIZES = [10,20,30,40,50,60];
 function paginate(list, key, unit="คน"){
@@ -583,7 +611,7 @@ function gas(fn, args){
   });
 }
 function applyData(d){
-  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d));
+  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[];
   S.config = {...DEFAULT_CONFIG, ...d.config, types: Object.keys(d.config.types||{}).length ? d.config.types : DEFAULT_CONFIG.types};
   const m = new Map();
   for(const st of d.staff) m.set(st.id, {...st, leaves:[], cancelled:[], pending:[], rejected:[], carry:{}, carryK:{sick:{}, personal:{}}});
@@ -631,7 +659,7 @@ function fyOptions(){
 function tabsHtml(){
   const t = [["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["workcheck","เช็ควันทำงาน"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
   // ตัวเลขบนเมนู: รอพิจารณา = ใบลา · ยกเลิกวันลา = คำขอยกเลิกที่รอพิจารณา
-  const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length};
+  const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length, staff:sreqPending().length};
   return t.map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k||(S.view==="person"&&k==="summary")?'aria-current="page"':""}>${l}${cnt[k]?`<span class="tab-badge" aria-label="${cnt[k]} รายการ">${cnt[k]}</span>`:""}</button>`).join("");
 }
 function usageCell(b, kind){
@@ -1011,9 +1039,10 @@ function viewStaff(){
     <td>${esc(typeCfg(p).label)}</td>
     <td>${roleStatus(p)}</td>
     <td class="num">${p.leaveCount ?? (p.leaves||[]).length}</td>
-    <td>${S.isHR ? actBtns(p._id, true) : `<div class="acts">${canEditStaff(p)?`<button class="edit" data-act="edit-staff" data-id="${esc(p._id)}" title="แก้ไขข้อมูลบุคลากร">${ICON.edit}<span>แก้ไข</span></button>`:""}${canDelStaff(p)?`<button class="del" data-act="ask-del-staff" data-id="${esc(p._id)}" title="ลบบุคลากร">${ICON.trash}<span>ลบ</span></button>`:""}${!canEditStaff(p)?`<small class="muted">จัดการโดย HR</small>`:""}</div>`}</td></tr>`).join("");
+    <td>${S.isHR ? actBtns(p._id, true) : pendingDelFor(p._id) ? `<span class="pill wc-pend">ขอลบแล้ว · รอ HR อนุมัติ</span>` : canReqDel(p) ? `<div class="acts"><button class="del" data-act="ask-del-staff" data-id="${esc(p._id)}" title="ส่งคำขอลบให้ HR อนุมัติ">${ICON.trash}<span>ขอลบ</span></button></div>` : `<small class="muted">จัดการโดย HR</small>`}</td></tr>`).join("");
   return `<div class="row"><div><h2>รายชื่อบุคลากร</h2><span class="muted">ทั้งหมด ${all.length} คน · บุคลากรเข้าระบบด้วยชื่อ-นามสกุลและเลขบัตรประชาชน และเห็นเฉพาะการลาของตนเอง</span></div>
-    <span class="spacer"></span><button class="primary icon-btn" data-act="new-staff">${ICON.plus}เพิ่มบุคลากร</button></div>
+    <span class="spacer"></span><button class="primary icon-btn" data-act="new-staff">${ICON.plus}${S.isHR?"เพิ่มบุคลากร":"ขอเพิ่มบุคลากร"}</button></div>
+  ${sreqPanel()}
   <div class="toolbar"><input id="sq" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน งาน" value="${esc(S.sq||"")}">
     <select id="sgroup"><option value="all">ทุกกลุ่มงาน</option>${gOpts}</select>
     <span class="muted" style="font-size:.85rem">พบ ${list.length} คน</span></div>
@@ -1029,12 +1058,13 @@ function staffModal(){
   const base = sectionsOf(e.group);
   const subs = e.section && !base.includes(e.section) ? [...base, e.section] : base;
   return `<div class="overlay" data-act="overlay"><form class="modal" id="staffForm" role="dialog" aria-modal="true" aria-labelledby="mTitle">
-    <div class="m-head"><span class="badge">${e.id?ICON.edit:ICON.user}</span><div><h3 id="mTitle">${e.id?"แก้ไขข้อมูลบุคลากร":"เพิ่มบุคลากรใหม่"}</h3><span class="muted" style="font-size:.85rem">${e.id?esc(e.name):"กรอกข้อมูลแล้วกดบันทึก"}</span></div>
+    <div class="m-head"><span class="badge">${e.id?ICON.edit:ICON.user}</span><div><h3 id="mTitle">${e.id?"แก้ไขข้อมูลบุคลากร":S.isHR?"เพิ่มบุคลากรใหม่":"ขอเพิ่มบุคลากร"}</h3><span class="muted" style="font-size:.85rem">${e.id?esc(e.name):"กรอกข้อมูลแล้วกดบันทึก"}</span></div>
       <span class="spacer"></span><button type="button" class="ghost small" data-act="cancel-staff" aria-label="ปิด">✕</button></div>
     <div class="m-body"><div class="grid-form">
       <label class="field"><span>ชื่อ-สกุล *</span><input id="s_name" required value="${esc(e.name)}" placeholder="นายสมชาย ใจดี"></label>
       ${!S.isHR ? `<label class="field"><span>ประเภทบุคลากร *</span><select id="s_type">${typeOpts}</select></label>
-      <div class="field wide"><div class="notice">${e.id?"แก้ไขได้เฉพาะชื่อ-สกุลและประเภท · ข้อมูลอื่นและรหัสผ่านแก้ไขโดย HR":"บุคลากรที่เพิ่มจะแสดงในเช็ควันทำงานทันที · เข้าสู่ระบบได้เมื่อ HR ตั้งรหัสผ่านให้ (เมนูบัญชีผู้ใช้ → รีเซ็ตรหัสผ่าน)"}</div></div>
+      <label class="field wide"><span>เหตุผล / หมายเหตุถึง HR</span><input id="s_reason" maxlength="500" value="${esc(e.reason||"")}" placeholder="เช่น บรรจุใหม่ เริ่มงาน 1 ม.ค. 2570"></label>
+      <div class="field wide"><div class="notice">ส่งคำขอให้ HR อนุมัติ · เมื่อ HR อนุมัติ รายชื่อจะเข้าระบบและแสดงในเช็ควันทำงาน</div></div>
     </div></div>` : `
       <label class="field"><span>ตำแหน่ง</span><input id="s_pos" value="${esc(e.position)}" placeholder="เช่น นักทรัพยากรบุคคล"></label>
       <label class="field"><span>ระดับ</span><select id="s_level"><option value="">— ไม่ระบุ —</option>${levelOptions(e.level)}</select></label>
@@ -1043,22 +1073,23 @@ function staffModal(){
         ? `<select id="s_section"><option value="">— เลือกงาน —</option>${subs.map(x=>`<option value="${esc(x)}" ${e.section===x?"selected":""}>${esc(x)}${base.includes(x)?"":" (ข้อมูลเดิม)"}</option>`).join("")}</select>`
         : `<select id="s_section" disabled><option value="">${e.group?"กลุ่มงานนี้ไม่มีงานย่อย":"เลือกกลุ่มงานก่อน"}</option></select>`}</label>
       <label class="field"><span>ประเภทบุคลากร</span><select id="s_type">${typeOpts}</select></label>
-      <label class="field"><span>บทบาทในระบบ${!S.isHR?" (ตั้งบทบาทได้เฉพาะ HR)":""}</span>${!S.isHR?`<input value="${e.id?esc(e.role=="HR"?"เจ้าหน้าที่ HR":e.role==="อำนวยการ"?"เฉพาะอำนวยการ":"บุคลากร"):"บุคลากร"}" disabled>`:`<select id="s_role"><option value="บุคลากร" ${e.role!=="HR"&&e.role!=="อำนวยการ"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงาน + เพิ่ม/ลบบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select>`}</label>
+      <label class="field"><span>บทบาทในระบบ${!S.isHR?" (ตั้งบทบาทได้เฉพาะ HR)":""}</span>${!S.isHR?`<input value="${e.id?esc(e.role=="HR"?"เจ้าหน้าที่ HR":e.role==="อำนวยการ"?"เฉพาะอำนวยการ":"บุคลากร"):"บุคลากร"}" disabled>`:`<select id="s_role"><option value="บุคลากร" ${e.role!=="HR"&&e.role!=="อำนวยการ"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงาน + ขอเพิ่ม/ลบบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select>`}</label>
       <label class="field"><span>เลขบัตรประชาชน 13 หลัก ${e.id?"(เว้นว่าง = ใช้รหัสผ่านเดิม)":"*"}</span><input id="s_cid" inputmode="numeric" autocomplete="off" maxlength="17" value="${esc(e.cid||"")}" placeholder="${e.id?"กรอกเมื่อต้องการรีเซ็ตรหัสผ่าน":"ใช้เป็นรหัสผ่านเริ่มต้น"}"></label>
       <div class="field wide"><div class="notice">ผู้ใช้งาน = ชื่อ-นามสกุลตามที่บันทึก · รหัสผ่านเริ่มต้น = เลขบัตรประชาชน ระบบเก็บเลขบัตรแบบเข้ารหัส ไม่เก็บตัวเลขจริง</div></div>
     </div></div>`}
     <div class="m-foot">${e.id&&canDelStaff(S.staff.get(e.id))?`<button type="button" class="ghost icon-btn" style="color:var(--danger);margin-right:auto" data-act="ask-del-staff" data-id="${esc(e.id)}">${ICON.trash}ลบบุคลากรนี้</button>`:""}
-      <button type="button" class="ghost" data-act="cancel-staff">ยกเลิก</button><button type="submit" class="primary">${e.id?"บันทึกการแก้ไข":"เพิ่มบุคลากร"}</button></div>
+      <button type="button" class="ghost" data-act="cancel-staff">ยกเลิก</button><button type="submit" class="primary">${e.id?"บันทึกการแก้ไข":S.isHR?"เพิ่มบุคลากร":"ส่งคำขอให้ HR"}</button></div>
   </form></div>`;
 }
 function deleteModal(){
   const id = S.delStaff; const p = id && S.staff.get(id); if(!p) return "";
   const n = p.leaveCount ?? allLeaves(p).length;
   return `<div class="overlay" data-act="overlay"><div class="modal sm" role="alertdialog" aria-modal="true" aria-labelledby="dTitle">
-    <div class="m-head danger"><span class="badge">${ICON.trash}</span><h3 id="dTitle">ลบบุคลากร</h3></div>
-    <div class="m-body"><p style="margin:0">ต้องการลบ <b>${esc(p.name)}</b> ออกจากระบบใช่ไหม</p>
-      ${n?`<div class="notice warn">ประวัติการลา ${n} รายการของบุคคลนี้จะถูกลบไปด้วย และกู้คืนไม่ได้</div>`:`<div class="notice">บุคคลนี้ยังไม่มีประวัติการลา</div>`}</div>
-    <div class="m-foot"><button type="button" class="ghost" data-act="cancel-del">ยกเลิก</button><button type="button" class="del-strong icon-btn" id="confirmDel" data-act="del-staff" data-id="${esc(id)}">${ICON.trash}ลบถาวร</button></div>
+    <div class="m-head danger"><span class="badge">${ICON.trash}</span><h3 id="dTitle">${S.isHR?"ลบบุคลากร":"ขอลบบุคลากร"}</h3></div>
+    <div class="m-body"><p style="margin:0">${S.isHR?`ต้องการลบ <b>${esc(p.name)}</b> ออกจากระบบใช่ไหม`:`ส่งคำขอลบ <b>${esc(p.name)}</b> ให้ HR อนุมัติ`}</p>
+      ${S.isHR?"":`<label class="field" style="margin-top:10px"><span>เหตุผล</span><input id="del_reason" maxlength="500" placeholder="เช่น ย้ายไปหน่วยงานอื่น / ลาออก"></label>`}
+      ${n?`<div class="notice warn">${S.isHR?"":"เมื่อ HR อนุมัติ "}ประวัติการลา ${n} รายการของบุคคลนี้จะถูกลบไปด้วย และกู้คืนไม่ได้</div>`:`<div class="notice">บุคคลนี้ยังไม่มีประวัติการลา</div>`}</div>
+    <div class="m-foot"><button type="button" class="ghost" data-act="cancel-del">ยกเลิก</button>${S.isHR?`<button type="button" class="del-strong icon-btn" id="confirmDel" data-act="del-staff" data-id="${esc(id)}">${ICON.trash}ลบถาวร</button>`:`<button type="button" class="del-strong icon-btn" id="confirmDel" data-act="req-del-staff" data-id="${esc(id)}">${ICON.trash}ส่งคำขอลบ</button>`}</div>
   </div></div>`;
 }
 
@@ -1434,14 +1465,14 @@ function render(){
   }
   document.getElementById("fyWrap").hidden=false; ub.hidden=false;
   ub.innerHTML = `<span class="who"><b>${esc(S.me?.name||"")}</b><small>${S.isHR?"เจ้าหน้าที่ HR":S.isOfficer?"เจ้าหน้าที่อำนวยการ":"บุคลากร"}</small></span><button class="hb" data-act="pw-open">เปลี่ยนรหัสผ่าน</button><button class="hb" data-act="logout">ออกจากระบบ</button>`;
-  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · ติ๊กเช็ควันทำงาน และเพิ่ม/แก้ไข/ลบบุคลากร" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
+  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · ติ๊กเช็ควันทำงาน และขอเพิ่ม/ลบบุคลากร (HR อนุมัติ)" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
   if(S.isHR){
     $tabs.hidden=false; $tabs.innerHTML = tabsHtml();
     $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, workcheck:viewWorkcheck, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
   } else if(S.isOfficer){
     // บทบาทอำนวยการ: เช็ควันทำงาน (ดูอย่างเดียว) + การลาของตนเอง
     if(S.view!=="mine" && S.view!=="staff") S.view="workcheck";
-    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k?`aria-current="page"`:""}>${l}</button>`).join("");
+    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>{ const c=k==="staff"?sreqPending().filter(r=>r.byId===S.me?.id).length:0; return `<button data-act="tab" data-v="${k}" ${S.view===k?`aria-current="page"`:""}>${l}${c?`<span class="tab-badge" aria-label="คำขอรอ HR ${c} รายการ">${c}</span>`:""}</button>`; }).join("");
     $app.innerHTML = S.view==="mine" ? viewMine() : S.view==="staff" ? viewStaff() : viewWorkcheck();
   } else {
     $tabs.hidden=true; $app.innerHTML = viewMine();
@@ -1518,6 +1549,11 @@ document.addEventListener("click", async ev => {
 
 
   else if(a==="new-staff"){ S.editStaff={id:null,name:"",position:"",level:"",group:"",section:"",ptype:"gov",role:"บุคลากร",cid:""}; render(); document.getElementById("s_name")?.focus(); }
+  else if(a==="req-del-staff"){ const reason=(document.getElementById("del_reason")?.value||"").trim(); S.delStaff=null; try{ await call("requestStaffChange", {kind:"del", staffId:id, reason}); toast("ส่งคำขอลบแล้ว รอ HR อนุมัติ"); }catch(e){} }
+  else if(a==="sreq-withdraw"){ try{ await call("withdrawStaffRequest", id); toast("ถอนคำขอแล้ว"); }catch(e){} }
+  else if(a==="sreq-ok"){ S.sreqRj=null; try{ await call("reviewStaffRequest", id, "approved", ""); toast("อนุมัติคำขอแล้ว"); }catch(e){} }
+  else if(a==="sreq-rj"){ S.sreqRj=id; render(); document.getElementById("sreq_rj")?.focus(); }
+  else if(a==="sreq-rj-cancel"){ S.sreqRj=null; render(); }
   else if(a==="ask-del-staff"){ captureStaffForm(); S.delStaff=id; render(); document.getElementById("confirmDel")?.focus(); }
   else if(a==="cancel-del"){ S.delStaff=null; render(); }
   else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); } }
@@ -1596,7 +1632,7 @@ function captureTypeForm(){
 function captureStaffForm(){
   const e=S.editStaff; if(!e) return; const g=id=>document.getElementById(id);
   if(g("s_name")) e.name=g("s_name").value; if(g("s_pos")) e.position=g("s_pos").value; if(g("s_level")) e.level=g("s_level").value; if(g("s_group")) e.group=g("s_group").value; if(g("s_section") && !g("s_section").disabled) e.section=g("s_section").value; else if(g("s_section")) e.section="";
-  if(g("s_type")) e.ptype=g("s_type").value; if(g("s_role")) e.role=g("s_role").value; if(g("s_cid")) e.cid=g("s_cid").value;
+  if(g("s_type")) e.ptype=g("s_type").value; if(g("s_role")) e.role=g("s_role").value; if(g("s_cid")) e.cid=g("s_cid").value; if(g("s_reason")) e.reason=g("s_reason").value;
 }
 document.addEventListener("change", ev => {
   const id = ev.target.id || ev.target.name;
@@ -1699,9 +1735,11 @@ document.addEventListener("submit", async ev => {
       render(); window.scrollTo(0,0); }
     catch(e){}
   }
+  else if(f.id==="sreqRjForm"){ const reason=(document.getElementById("sreq_rj")?.value||"").trim(); S.sreqRj=null; try{ await call("reviewStaffRequest", f.dataset.id, "rejected", reason); toast("ไม่อนุมัติคำขอแล้ว"); }catch(e){} }
   else if(f.id==="staffForm"){
     captureStaffForm(); const e=S.editStaff;
     if(!e.name.trim()){ toast("กรอกชื่อ-สกุล"); return; }
+    if(!S.isHR){ try{ await call("requestStaffChange", {kind:"add", name:e.name.trim(), ptype:e.ptype, reason:(e.reason||"").trim()}); toast("ส่งคำขอเพิ่มแล้ว รอ HR อนุมัติ"); S.editStaff=null; render(); }catch(err){} return; }
     const cid=(e.cid||"").replace(/\D/g,"");
     if(!e.id && S.isHR && cid.length!==13){ toast("กรอกเลขบัตรประชาชน 13 หลัก เพื่อใช้เป็นรหัสผ่านเริ่มต้น"); document.getElementById("s_cid")?.focus(); return; }
     if(e.id && cid && cid.length!==13){ toast("เลขบัตรประชาชนต้องมี 13 หลัก"); return; }
