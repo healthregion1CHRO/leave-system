@@ -352,14 +352,14 @@
       const rowOf = n => [...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n));
       ok('officer sees บานเย็น on sick leave', /ลาป่วย/.test((rowOf('บานเย็น') || {}).innerText || ''), (rowOf('บานเย็น') || {}).innerText);
       const nowIso = new Date().toISOString().slice(0, 10), fut = nowIso < '2027-02-02';
-      ok('officer sees others: at work (past) / not yet (future)', (fut ? /ยังไม่ถึงวัน/ : /มาทำงาน/).test((rowOf('กิตติ') || {}).innerText || ''), (rowOf('กิตติ') || {}).innerText);
+      ok('officer sees others: unchecked (past) / not yet (future)', (fut ? /ยังไม่ถึงวัน/ : /ยังไม่เช็ค/).test((rowOf('กิตติ') || {}).innerText || ''), (rowOf('กิตติ') || {}).innerText);
       ok('officer: no note of others, no edit buttons', !/ความลับ/.test(text()) && !$('#app [data-act="person"]') && !$('#app [data-act="rv"]'));
       await setv('#wc_d_txt', '06/02/2570'); await wait(120);
       ok('weekend shows holiday notice', /วันหยุด/.test($('#app').innerText) && !rowOf('บานเย็น'));
       await click('[data-act="wc-nav"][data-d="1"]');
       ok('next workday skips to Monday', $('#wc_d_txt').value === '08/02/2570', $('#wc_d_txt').value);
       await click('[data-act="wc-mode"][data-m="month"]');
-      ok('month summary lists days', /วันทำการ/.test($('#app').innerText) && /มาทำงาน \(วัน\)/.test($('#app').innerText));
+      ok('month summary lists days', /วันทำการ/.test($('#app').innerText) && /มาทำงาน \(ติ๊ก\)/.test($('#app').innerText));
       await setv('#wc_q', 'บานเย็น', 'input');
       ok('search filters month table', document.querySelectorAll('#app tbody tr').length === 1);
       await setv('#wc_q', '', 'input');
@@ -369,9 +369,26 @@
       ok('grid: one cell per day of month', cells.length === 28, cells.length);
       ok('grid: sick code on 2 Feb, weekend shaded', cells[1] && cells[1].innerText.trim() === 'ป' && cells[5].classList.contains('wc-h') && !cells[5].innerText.trim(), cells[1] && cells[1].innerText);
       ok('grid: name only (no group line)', gr && gr.querySelector('.wc-name').innerText.trim() === 'นางสาวบานเย็น แสงแก้ว', gr && gr.querySelector('.wc-name').innerText);
-      ok('grid: future day blank, past day ✓', cells[2] && cells[2].innerText.trim() === (nowIso < '2027-02-03' ? '' : '✓'), cells[2] && cells[2].innerText);
+      ok('grid: no automatic ✓ (blank until ticked)', cells[2] && cells[2].innerText.trim() === '' && !!cells[2].querySelector('[data-act="wc-tick"]') === (nowIso >= '2027-02-03'), cells[2] && cells[2].outerHTML);
       await click('[data-act="wc-goday"][data-d="2027-02-03"]');
       ok('grid: click day opens daily view', $('#wc_d_txt').value === '03/02/2570', $('#wc_d_txt').value);
+      // ติ๊กมาทำงาน: ธ.ค. 2569 (ผ่านไปแล้ว)
+      const att = () => (m.ss.getSheetByName('เช็ควันทำงาน') ? m.ss.getSheetByName('เช็ควันทำงาน')._s.rows.slice(1) : []);
+      const wcKid = staffRow('นายกิตติ ก้อนแก้ว')[0];
+      await click('[data-act="wc-mode"][data-m="grid"]');
+      await click('[data-act="wc-mnav"][data-d="-1"]'); await click('[data-act="wc-mnav"][data-d="-1"]');
+      const tk = () => $(`.wc-grid [data-act="wc-tick"][data-s="${wcKid}"][data-d="2026-12-01"]`);
+      ok('grid: past workday cell is tickable', !!tk());
+      await click(tk()); await wait(150);
+      ok('grid: tick writes sheet + shows ✓', att().some(r => r[0] === wcKid && r[2] === '2026-12-01' && r[3] === 'นางอำนวย ตรวจงาน') && tk().innerText.trim() === '✓', JSON.stringify(att()));
+      await click(tk()); await wait(150);
+      ok('grid: tick again removes', !att().some(r => r[0] === wcKid && r[2] === '2026-12-01') && tk().innerText.trim() === '');
+      ok('grid: weekend cell not tickable', !$(`.wc-grid [data-act="wc-tick"][data-d="2026-12-05"]`));
+      await click('[data-act="wc-goday"][data-d="2026-12-01"]');
+      await click('[data-act="wc-tick-all"]'); await wait(150);
+      ok('day: tick all writes every unchecked person', att().filter(r => r[2] === '2026-12-01').length >= 3 && /มาทำงาน \(ติ๊กแล้ว\)/.test(text()), att().length);
+      await click('[data-act="wc-untick-all"]'); await wait(150);
+      ok('day: untick all clears the day', !att().some(r => r[2] === '2026-12-01'));
       await click('[data-act="tab"][data-v="mine"]');
       ok('officer can open own leave page', /การลาของฉัน/.test($('#app').innerText));
     } catch (e) { log.push('CRASH ' + e.stack); }

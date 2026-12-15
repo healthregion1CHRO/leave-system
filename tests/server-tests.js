@@ -453,6 +453,23 @@ window.runServerTests = function () {
     ok('officer cannot deleteLeave', throws(() => B.deleteLeave(OT, lid), /HR/));
     ok('officer cannot saveStaff', throws(() => B.saveStaff(OT, { id: off.id, name: off.name, role: 'HR' }), /HR/));
     ok('officer cannot exportSheet', throws(() => B.exportSheet(OT, 'x', [['a']]), /HR/));
+    // ติ๊กมาทำงาน
+    const at = () => (o.ss.getSheetByName('เช็ควันทำงาน') ? o.ss.getSheetByName('เช็ควันทำงาน')._s.rows.slice(1) : []);
+    let rr = B.setAttendance(OT, '2026-12-01', [a.id, off.id], true);
+    ok('att: officer ticks two', rr.ok && rr.changed === 2 && at().length === 2 && at()[0][3] === 'นางอำนวย ตรวจงาน', at());
+    ok('att: tick twice = no duplicate', B.setAttendance(OT, '2026-12-01', [a.id], true).changed === 0 && at().length === 2);
+    ok('att: in officer data', B.bootstrap(OT).data.att.length === 2 && B.bootstrap(OT).data.att.every(x => x.d === '2026-12-01'));
+    ok('att: in HR data', B.bootstrap(HT).data.att.length === 2);
+    rr = B.setAttendance(HT, '2026-12-01', [a.id], false);
+    ok('att: HR unticks', rr.changed === 1 && at().length === 1 && at()[0][0] === off.id);
+    ok('att: plain staff cannot tick', throws(() => B.setAttendance(B.login('นายเอ ทดสอบ', ac).token, '2026-12-01', [a.id], true), /อำนวยการ/));
+    ok('att: plain staff data has no att', B.login('นายเอ ทดสอบ', ac).data.att.length === 0);
+    ok('att: weekend rejected', throws(() => B.setAttendance(OT, '2026-12-05', [a.id], true), /วันหยุด/));
+    B.addHoliday(HT, '2026-12-10', 'วันรัฐธรรมนูญ');
+    ok('att: holiday rejected', throws(() => B.setAttendance(OT, '2026-12-10', [a.id], true), /วันหยุด/));
+    ok('att: future rejected', throws(() => B.setAttendance(OT, '2099-01-05', [a.id], true), /ล่วงหน้า/));
+    ok('att: bad date / unknown staff rejected', throws(() => B.setAttendance(OT, 'x', [a.id], true), /วันที่/) && throws(() => B.setAttendance(OT, '2026-12-01', ['nobody'], true), /ไม่พบ/));
+    ok('att: exposed to web API', !!o.api.apiFn_('setAttendance'));
     ok('plain staff still self-only', B.login('นายเอ ทดสอบ', ac).data.staff.length === 1);
   } catch (e) { out.push('CRASH5 ' + e.stack); }
   return out;

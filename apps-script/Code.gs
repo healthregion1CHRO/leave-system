@@ -11,6 +11,7 @@ var SH = {
   CARRY: 'ยอดยกมา',
   TYPES: 'สิทธิ์การลา',
   HOLIDAYS: 'วันหยุด',
+  ATTEND: 'เช็ควันทำงาน', // ติ๊กมาทำงานรายวัน (HR / อำนวยการ) — สร้างเองเมื่อใช้ครั้งแรก
   SETTINGS: 'ตั้งค่า'
 };
 var STAFF_HEAD = ['id', 'ชื่อ-สกุล', 'ตำแหน่ง', 'ระดับ', 'กลุ่มงาน', 'งาน', 'ประเภทบุคลากร', 'บทบาท',
@@ -796,6 +797,47 @@ function deleteHoliday(token, d) {
   return { data: buildData_(s) };
 }
 
+// ---------------------------------------------------------------- เช็ควันทำงาน: ติ๊ก/ยกเลิกติ๊ก มาทำงาน
+// on = true → ติ๊ก, false → เอาติ๊กออก · ติ๊กได้เฉพาะวันทำการที่ถึงแล้ว (ไม่เกินวันนี้)
+var ATT_HEAD = ['id', 'ชื่อ-สกุล', 'วันที่', 'ผู้เช็ค', 'เวลาที่เช็ค'];
+function setAttendance(token, date, staffIds, on) {
+  var u = requireUser_(token);
+  if (!u.isHR && u.me.role !== ROLE_OFFICER) throw new Error('เฉพาะเจ้าหน้าที่ HR หรืออำนวยการเท่านั้น');
+  date = String(date || '');
+  if (!isIso_(date)) throw new Error('วันที่ไม่ถูกต้อง');
+  if (date > Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd')) throw new Error('ยังไม่ถึงวันที่ ' + date + ' ติ๊กล่วงหน้าไม่ได้');
+  var wd = new Date(date + 'T00:00:00Z').getUTCDay();
+  var hol = rowsOf_(SH.HOLIDAYS).some(function (x) { return isoCell_(x[0]) === date; });
+  if (wd === 0 || wd === 6 || hol) throw new Error('วันที่ ' + date + ' เป็นวันหยุด');
+  var ids = (Array.isArray(staffIds) ? staffIds : [staffIds]).map(String);
+  if (!ids.length || ids.length > 500) throw new Error('ไม่ได้เลือกบุคลากร');
+  var staff = {}; staffRows_().forEach(function (r) { staff[r.id] = r; });
+  ids.forEach(function (id) { if (!staff[id]) throw new Error('ไม่พบบุคลากรในระบบ'); });
+  var changed = 0;
+  withLock_(function () {
+    var sh = attSh_(), v = sh.getDataRange().getValues(), have = {};
+    for (var i = 1; i < v.length; i++) if (isoCell_(v[i][2]) === date) have[String(v[i][0])] = i + 1;
+    if (on) {
+      var now = new Date(), add = ids.filter(function (id, k) { return !have[id] && ids.indexOf(id) === k; })
+        .map(function (id) { return [id, staff[id].name, date, u.me.name, now]; });
+      if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, ATT_HEAD.length).setValues(add);
+      changed = add.length;
+    } else {
+      ids.map(function (id) { return have[id]; }).filter(Boolean).sort(function (a, b) { return b - a; })
+        .forEach(function (row) { sh.deleteRow(row); changed++; });
+    }
+  });
+  return { ok: true, date: date, staffIds: ids, on: !!on, changed: changed };
+}
+function attSh_() { return ensureSheet_(SpreadsheetApp.getActive(), SH.ATTEND, ATT_HEAD, [1, 3]); }
+// [{s: staffId, d: 'yyyy-MM-dd'}] — ส่งให้ HR และอำนวยการเท่านั้น
+function attList_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SH.ATTEND);
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).map(function (x) { return { s: String(x[0]), d: isoCell_(x[2]) }; })
+    .filter(function (a) { return a.s && a.d; });
+}
+
 function exportSheet(token, title, rows) {
   var s = requireHR_(token);
   var name = String(title || 'สรุปวันลา').replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 90);
@@ -863,6 +905,7 @@ function buildData_(s) {
     carry = carry.filter(function (c) { return c.staffId === me.id; });
   }
   return { me: pub(me), isHR: isHR, isOfficer: isOfficer, staff: staff.map(pub), leaves: leaves, carry: carry,
+    att: isHR || isOfficer ? attList_() : [],
     config: { types: types, holidays: holidays, startFY: Number(getSetting_('startFY')) || 2570, staffLocked: staffLocked_() } };
 }
 
@@ -1144,7 +1187,7 @@ function apiFn_(name) {
     addLeave: addLeave, deleteLeave: deleteLeave, changeLeaveKind: changeLeaveKind, cancelLeave: cancelLeave, restoreLeave: restoreLeave, saveCarry: saveCarry, saveTypes: saveTypes,
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
-    addHoliday: addHoliday, deleteHoliday: deleteHoliday, exportSheet: exportSheet, updateStatus: updateStatus
+    addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance, exportSheet: exportSheet, updateStatus: updateStatus
   };
   return Object.prototype.hasOwnProperty.call(api, name) ? api[name] : null;
 }

@@ -226,7 +226,13 @@ table.wc-grid{border-collapse:separate;border-spacing:0;font-size:.8rem;width:ma
 .wc-grid .wc-tot{padding:0 4px;width:58px;min-width:58px;max-width:58px;box-sizing:border-box;font-variant-numeric:tabular-nums;position:sticky;z-index:1;background:var(--surface)}
 .wc-grid thead .wc-tot{z-index:3;background:var(--surface-2)}
 .wc-grid .wc-tot.t1{right:116px;border-left:2px solid var(--line)} .wc-grid .wc-tot.t2{right:58px} .wc-grid .wc-tot.t3{right:0}
-.wc-grid th.wc-h,.wc-grid td.wc-h{background:repeating-linear-gradient(135deg,var(--surface-2) 0 4px,transparent 4px 8px)}
+.wc-grid th.wc-h,.wc-grid td.wc-h,.wc-c.wc-sw{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 22%,var(--surface)) 0 4px,color-mix(in srgb,var(--ink) 12%,var(--surface)) 4px 8px)}
+.wc-grid th.wc-h{color:var(--ink)} .wc-c.wc-sw{border:1px solid var(--line)}
+.wc-grid td.wc-tk button{all:unset;cursor:pointer;display:grid;place-items:center;width:100%;height:100%;min-height:33px}
+.wc-grid td.wc-tk:hover{background:var(--ok-soft)} .wc-grid td.wc-tk button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.wc-c.in{background:var(--ok-soft)} .wc-c sup{font-size:.6rem;color:var(--ok);margin-left:1px}
+.wc-tickbtn{font-size:.84rem;padding:4px 12px;border-radius:999px;border:1.5px dashed var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.wc-tickbtn.on{border:1.5px solid var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:600}
 .wc-grid th.wc-today{background:var(--accent-soft);color:var(--accent)}
 .wc-grid th button{all:unset;cursor:pointer;display:block;width:100%}
 .wc-c{display:inline-grid;place-items:center;width:24px;height:22px;border-radius:6px;font-weight:600;font-size:.76rem}
@@ -506,7 +512,7 @@ const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(3
 
 // ---------- state ----------
 const S = {
-  db:null, user:null, downloads:null, isHR:false, myId:null, myEmail:null,
+  att:new Set(), db:null, user:null, downloads:null, isHR:false, myId:null, myEmail:null,
   staff:new Map(), staffLoaded:false, config:DEFAULT_CONFIG, configExists:false,
   pageSize:(()=>{ try{ const v=Number(localStorage.getItem("leave.pageSize")); return [10,20,30,40,50,60].includes(v)?v:10; }catch(e){ return 10; } })(), page:{},
   fy: fyOf(todayIso()), view:"summary", filterGroup:"all", personId:null, myDoc:undefined,
@@ -574,7 +580,7 @@ function gas(fn, args){
   });
 }
 function applyData(d){
-  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer;
+  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d));
   S.config = {...DEFAULT_CONFIG, ...d.config, types: Object.keys(d.config.types||{}).length ? d.config.types : DEFAULT_CONFIG.types};
   const m = new Map();
   for(const st of d.staff) m.set(st.id, {...st, leaves:[], cancelled:[], pending:[], rejected:[], carry:{}, carryK:{sick:{}, personal:{}}});
@@ -1031,7 +1037,7 @@ function staffModal(){
         ? `<select id="s_section"><option value="">— เลือกงาน —</option>${subs.map(x=>`<option value="${esc(x)}" ${e.section===x?"selected":""}>${esc(x)}${base.includes(x)?"":" (ข้อมูลเดิม)"}</option>`).join("")}</select>`
         : `<select id="s_section" disabled><option value="">${e.group?"กลุ่มงานนี้ไม่มีงานย่อย":"เลือกกลุ่มงานก่อน"}</option></select>`}</label>
       <label class="field"><span>ประเภทบุคลากร</span><select id="s_type">${typeOpts}</select></label>
-      <label class="field"><span>บทบาทในระบบ</span><select id="s_role"><option value="บุคลากร" ${e.role!=="HR"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (เช็ควันทำงานของบุคลากร ดูอย่างเดียว)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select></label>
+      <label class="field"><span>บทบาทในระบบ</span><select id="s_role"><option value="บุคลากร" ${e.role!=="HR"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงานของบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select></label>
       <label class="field"><span>เลขบัตรประชาชน 13 หลัก ${e.id?"(เว้นว่าง = ใช้รหัสผ่านเดิม)":"*"}</span><input id="s_cid" inputmode="numeric" autocomplete="off" maxlength="17" value="${esc(e.cid||"")}" placeholder="${e.id?"กรอกเมื่อต้องการรีเซ็ตรหัสผ่าน":"ใช้เป็นรหัสผ่านเริ่มต้น"}"></label>
       <div class="field wide"><div class="notice">ผู้ใช้งาน = ชื่อ-นามสกุลตามที่บันทึก · รหัสผ่านเริ่มต้น = เลขบัตรประชาชน ระบบเก็บเลขบัตรแบบเข้ารหัส ไม่เก็บตัวเลขจริง</div></div>
     </div></div>
@@ -1261,44 +1267,58 @@ function wcPeople(){
   return staffList().filter(p => (!g || groupOf(p)===g) && (!q || `${p.name} ${posLine(p)} ${orgLine(p)}`.toLowerCase().includes(q)))
     .sort((a,b)=>groupOf(a).localeCompare(groupOf(b),"th") || (a.name||"").localeCompare(b.name||"","th",{numeric:true}));
 }
+// ติ๊กมาทำงาน: เก็บในชีต เช็ควันทำงาน (S.att = Set ของ "staffId|yyyy-mm-dd") · ติ๊กได้เฉพาะวันทำการที่ถึงแล้ว
+const isTicked = (p, iso) => S.att.has(p._id+"|"+iso);
+const canTick = (iso, r) => isWorkDay(iso) && iso<=todayIso() && (!r || r.pending || !!halfTxt(r.l));
+const tickVal = r => r && !r.pending && halfTxt(r.l) ? 0.5 : 1;
+async function wcSetAtt(ids, d, on){
+  const keys=ids.map(i=>i+"|"+d), prev=keys.map(k=>S.att.has(k));
+  keys.forEach(k=>on?S.att.add(k):S.att.delete(k)); render();
+  try{ await gas("setAttendance", [S.token, d, ids, on]); }
+  catch(e){ keys.forEach((k,i)=>prev[i]?S.att.add(k):S.att.delete(k)); render();
+    const msg=String((e&&e.message)||e); if(msg.indexOf("SESSION")>=0){ doLogout(true); toast(msg.replace(/^.*SESSION:\s*/,"")); } else toast("บันทึกการติ๊กไม่สำเร็จ: "+msg.replace(/^Error:\s*/,"")); }
+}
 function wcStatusPill(x, future){
-  if(!x) return future ? `<span class="pill neutral">ยังไม่ถึงวัน</span>` : `<span class="pill wc-in">มาทำงาน</span>`;
+  if(!x) return future ? `<span class="pill neutral">ยังไม่ถึงวัน</span>` : "";
   const K=KINDS[x.l.kind]||{cls:"neutral",label:esc(x.l.kind||"ลา")}, h=halfTxt(x.l);
-  return `<span class="pill ${K.cls}">${K.label}${h?` (${h})`:""}</span>${x.pending?` <span class="pill wc-pend">รอพิจารณา</span>`:""}${h&&!x.pending?` <small class="muted">มาทำงานอีกครึ่งวัน</small>`:""}`;
+  return `<span class="pill ${K.cls}">${K.label}${h?` (${h})`:""}</span>${x.pending?` <span class="pill wc-pend">รอพิจารณา</span>`:""}`;
 }
 function wcDayHtml(people){
-  const day=S.wcDay||todayIso(), hol=(S.config.holidays||[]).find(h=>h.d===day), wd=parseD(day).getUTCDay();
+  const day=S.wcDay||todayIso(), hol=(S.config.holidays||[]).find(h=>h.d===day), wd=parseD(day).getUTCDay(), future=day>todayIso();
   if(!isWorkDay(day)) return `<div class="panel empty"><h3>${thDate(day)} เป็นวันหยุด${hol?` · ${esc(hol.n)}`:wd===0||wd===6?" (เสาร์-อาทิตย์)":""}</h3><p>ไม่ต้องเช็ควันทำงาน · กด ‹ › เพื่อไปวันทำการก่อนหน้าหรือถัดไป</p></div>`;
-  const rows=people.map(p=>({p, x:leaveOn(p, day)}));
-  const cnt={all:rows.length, work:0, leave:0, pend:0, half:0};
-  for(const r of rows){ if(!r.x) cnt.work++; else if(r.x.pending) cnt.pend++; else { cnt.leave++; if(halfTxt(r.x.l)) cnt.half++; } }
+  const rows=people.map(p=>{ const x=leaveOn(p, day), can=canTick(day,x); return {p, x, can, on:can&&isTicked(p,day)}; });
+  const cnt={all:rows.length, work:0, none:0, leave:0, pend:0};
+  for(const r of rows){ if(r.on) cnt.work++; else if(r.can && !r.x) cnt.none++; if(r.x && !r.x.pending) cnt.leave++; if(r.x && r.x.pending) cnt.pend++; }
   const f=S.wcShow||"all";
-  const shown=rows.filter(r=>f==="all"||(f==="work"?!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
+  const shown=rows.filter(r=>f==="all"||(f==="work"?r.on:f==="none"?!r.on&&r.can&&!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
   const tile=(k,cls,lbl,n,sub)=>`<button type="button" class="stat ${cls} cx-tile ${f===k?"on":""}" data-act="wc-show" data-k="${k}" aria-pressed="${f===k}"><span class="lbl"><i></i>${lbl}</span><span class="val">${n}<small>คน</small></span>${sub?`<span class="lc-tsub">${sub}</span>`:""}</button>`;
   const name=p=>S.isHR?`<button class="linklike" data-act="person" data-id="${esc(p._id)}">${esc(p.name)}</button>`:`<b>${esc(p.name)}</b>`;
-  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac",day>todayIso()?"ยังไม่ถึงวัน (ไม่มีใบลา)":"มาทำงาน",cnt.work)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave,cnt.half?`ลาครึ่งวัน ${cnt.half} คน`:"")}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
-  ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>สถานะวันที่ ${thDate(day)}</th><th>ช่วงวันลา</th></tr></thead><tbody>
-    ${shown.map((r,i)=>`<tr class="${r.x?"wc-off":""}"><td class="no">${i+1}</td><td>${name(r.p)}<br><small class="muted">${esc(posLine(r.p)||"-")}</small></td>
-      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${wcStatusPill(r.x, day>todayIso())}</td>
+  const todo=shown.filter(r=>r.can&&!r.on&&!r.x).map(r=>r.p._id), done=shown.filter(r=>r.on).map(r=>r.p._id);
+  const tickBtn=r=>!r.can?"":`<button type="button" class="wc-tickbtn ${r.on?"on":""}" data-act="wc-tick" data-s="${esc(r.p._id)}" data-d="${day}" aria-pressed="${r.on}">${r.on?"✓ มาทำงาน":"ยังไม่เช็ค"}</button>`;
+  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน (ติ๊กแล้ว)",cnt.work)}${tile("none","all","ยังไม่เช็ค",cnt.none)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave)}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
+  ${future?`<div class="notice">ยังไม่ถึงวันที่ ${thDate(day)} · ติ๊กมาทำงานได้เมื่อถึงวันแล้ว</div>`:`<div class="row" style="gap:8px">${todo.length?`<button type="button" class="primary small" data-act="wc-tick-all" data-d="${day}" data-ids="${esc(todo.join(","))}">✓ ติ๊กมาทำงานทุกคนที่ยังไม่เช็ค (${todo.length} คน)</button>`:""}${done.length?`<button type="button" class="ghost small" data-act="wc-untick-all" data-d="${day}" data-ids="${esc(done.join(","))}">เอาติ๊กออกทั้งหมด (${done.length} คน)</button>`:""}<span class="muted" style="font-size:.85rem">กดปุ่มในคอลัมน์ "เช็ค" เพื่อติ๊ก/เอาติ๊กออกทีละคน</span></div>`}
+  ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>เช็ค ${thDate(day)}</th><th>การลา</th><th>ช่วงวันลา</th></tr></thead><tbody>
+    ${shown.map((r,i)=>`<tr class="${r.x&&!r.x.pending&&!r.can?"wc-off":""}"><td class="no">${i+1}</td><td>${name(r.p)}<br><small class="muted">${esc(posLine(r.p)||"-")}</small></td>
+      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${tickBtn(r)||(future&&!r.x?wcStatusPill(null,true):'<span class="muted">-</span>')}</td><td>${r.x?wcStatusPill(r.x):'<span class="muted">-</span>'}</td>
       <td>${r.x?`${thDate(r.x.l.start)}${r.x.l.end!==r.x.l.start?" – "+thDate(r.x.l.end):""} <small class="muted">(${fmtN(r.x.l.days)} วัน)</small>`:'<span class="muted">-</span>'}</td></tr>`).join("")}
   </tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
 }
 function wcMonthHtml(people){
   const ym=S.wcYm||(S.wcDay||todayIso()).slice(0,7), [y,m]=ym.split("-").map(Number), dim=new Date(Date.UTC(y,m,0)).getUTCDate();
   const from=`${ym}-01`, to=`${ym}-${String(dim).padStart(2,"0")}`;
-  const wdays=leaveWorkDates({start:from,end:to}), nWork=wdays.length;
+  const wdays=leaveWorkDates({start:from,end:to}), nWork=wdays.length, today=todayIso(), nPast=wdays.filter(d=>d<=today).length;
   const inMonth=(l)=>{ const ds=leaveWorkDates(l), im=ds.filter(d=>d>=from&&d<=to); return !im.length?0:im.length===ds.length?Number(l.days||0):Math.min(im.length,Number(l.days||0)); };
   const rows=people.map(p=>{ const lv=(p.leaves||[]).reduce((s,l)=>s+inMonth(l),0), pd=(p.pending||[]).reduce((s,l)=>s+inMonth(l),0);
     const by={}; for(const l of p.leaves||[]){ const v=inMonth(l); if(v) by[l.kind]=(by[l.kind]||0)+v; }
-    const today=todayIso(); let work=0; for(const d of wdays){ if(d>today) break; const r=leaveOn(p,d); work += !r||r.pending ? 1 : (halfTxt(r.l)?0.5:0); }
-    return {p, lv, pd, by, work}; });
+    let work=0, todo=0; for(const d of wdays){ if(d>today) break; const r=leaveOn(p,d); if(canTick(d,r) && isTicked(p,d)) work+=tickVal(r); else if(!r) todo++; }
+    return {p, lv, pd, by, work, todo}; });
   const cell=v=>v?`<td class="num">${fmtN(v)}</td>`:`<td class="num muted">-</td>`;
-  return `<p class="muted">${TH_MONTHS_FULL[m-1]} ${y+543} มีวันทำการ <b>${nWork}</b> วัน (ไม่รวมเสาร์-อาทิตย์และวันหยุดราชการ)</p>
-  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">มาทำงาน (วัน)<br><small class="muted">ถึงวันนี้</small></th><th class="num">รอพิจารณา</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td><td class="num"><b>${fmtN(r.work)}</b></td>${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
+  return `<p class="muted">${TH_MONTHS_FULL[m-1]} ${y+543} มีวันทำการ <b>${nWork}</b> วัน (ผ่านมาแล้ว ${nPast} วัน · ไม่รวมเสาร์-อาทิตย์และวันหยุดราชการ)</p>
+  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">มาทำงาน (ติ๊ก)</th><th class="num">ยังไม่เช็ค</th><th class="num">รอพิจารณา</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td><td class="num"><b>${fmtN(r.work)}</b></td>${cell(r.todo)}${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
   </tbody></table></div>`;
 }
-// ตารางประจำเดือน: แถว = บุคลากร · คอลัมน์ = วันที่ · ช่อง = สถานะวันนั้น
+// ตารางประจำเดือน: แถว = บุคลากร · คอลัมน์ = วันที่ · กดช่องเพื่อติ๊ก/เอาติ๊กออก
 const WC_CODE = {sick:"ป", personal:"ก", vacation:"พ"};
 function wcGridHtml(people){
   const ym=S.wcYm||(S.wcDay||todayIso()).slice(0,7), [y,m]=ym.split("-").map(Number), dim=new Date(Date.UTC(y,m,0)).getUTCDate();
@@ -1309,19 +1329,23 @@ function wcGridHtml(people){
   const body=people.map(p=>{ let lv=0, pd=0, wk=0;
     const cells=days.map(x=>{
       if(!x.work) return `<td class="wc-d wc-h"></td>`;
-      const r=leaveOn(p, x.iso);
-      const past = x.iso<=today;
-      if(!r){ if(!past) return `<td class="wc-d" title="ยังไม่ถึงวัน"></td>`; wk++; return `<td class="wc-d"><span class="wc-c in" title="มาทำงาน">✓</span></td>`; }
-      const half=!!halfTxt(r.l), v=half?0.5:1, K=KINDS[r.l.kind]||{cls:"",label:"ลา"};
-      if(r.pending) pd+=v; else lv+=v;
-      if(past) wk += r.pending ? 1 : 1-v;
-      const tip=`${K.label}${half?" ("+halfTxt(r.l)+")":""}${r.pending?" · รอพิจารณา":""}`;
-      return `<td class="wc-d"><span class="wc-c ${K.cls} ${half?"half":""} ${r.pending?"pend":""}" title="${tip}">${WC_CODE[r.l.kind]||"ล"}${half?"½":""}</span></td>`;
+      const r=leaveOn(p, x.iso), can=canTick(x.iso, r), on=can && isTicked(p, x.iso);
+      let code="", tip="";
+      if(r){ const half=!!halfTxt(r.l), v=half?0.5:1, K=KINDS[r.l.kind]||{cls:"",label:"ลา"};
+        if(r.pending) pd+=v; else lv+=v;
+        tip=`${K.label}${half?" ("+halfTxt(r.l)+")":""}${r.pending?" · รอพิจารณา":""}`;
+        code=`<span class="wc-c ${K.cls} ${half?"half":""} ${r.pending?"pend":""}">${WC_CODE[r.l.kind]||"ล"}${half?"½":""}${on?"<sup>✓</sup>":""}</span>`; }
+      else if(on) code=`<span class="wc-c in">✓</span>`;
+      if(on) wk+=tickVal(r);
+      if(!can) return `<td class="wc-d"${tip||x.iso>today?` title="${tip||"ยังไม่ถึงวัน"}"`:""}>${code}</td>`;
+      const t=`${esc(p.name)} ${thDate(x.iso)}${tip?" · "+tip:""} — ${on?"มาทำงาน (กดเพื่อเอาติ๊กออก)":"กดเพื่อติ๊กมาทำงาน"}`;
+      return `<td class="wc-d wc-tk"><button type="button" data-act="wc-tick" data-s="${esc(p._id)}" data-d="${x.iso}" aria-pressed="${on}" title="${t}" aria-label="${t}">${code}</button></td>`;
     }).join("");
     return `<tr><th class="wc-name" scope="row">${esc(p.name)}</th>${cells}
       <td class="wc-tot t1">${lv?`<b>${fmtN(lv)}</b>`:`<span class="muted">-</span>`}</td><td class="wc-tot t2"><b>${nPast?fmtN(wk):"-"}</b></td><td class="wc-tot t3">${pd?`<span class="pill wc-pend">${fmtN(pd)}</span>`:`<span class="muted">-</span>`}</td></tr>`; }).join("");
-  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-h" style="background:repeating-linear-gradient(135deg,var(--surface-2) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></span>เสาร์-อาทิตย์/วันหยุด</span><span class="spacer"></span><span>วันทำการ <b>${nWork}</b> วัน (ผ่านมาแล้ว ${nPast} วัน) · ช่องว่าง = ยังไม่ถึงวัน · กดเลขวันที่เพื่อดูรายวัน</span></div>
-  ${people.length?`<div class="wc-grid-wrap"><table class="wc-grid"><thead><tr><th class="wc-name">ชื่อ-สกุล</th>${head}<th class="wc-tot t1">ลา<small>(วัน)</small></th><th class="wc-tot t2">มาทำงาน<small>ถึงวันนี้</small></th><th class="wc-tot t3">รอ<small>พิจารณา</small></th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
+  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน (ติ๊กแล้ว)</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-sw"></span>เสาร์-อาทิตย์/วันหยุด</span></div>
+  <div class="wc-legend"><span>วันทำการ <b>${nWork}</b> วัน (ผ่านมาแล้ว ${nPast} วัน) · <b>กดช่องเพื่อติ๊กมาทำงาน กดซ้ำเพื่อเอาออก</b> · ช่องว่าง = ยังไม่เช็คหรือยังไม่ถึงวัน · กดเลขวันที่เพื่อดูรายวันและติ๊กทั้งวัน</span></div>
+  ${people.length?`<div class="wc-grid-wrap"><table class="wc-grid"><thead><tr><th class="wc-name">ชื่อ-สกุล</th>${head}<th class="wc-tot t1">ลา<small>(วัน)</small></th><th class="wc-tot t2">มาทำงาน<small>(ติ๊ก)</small></th><th class="wc-tot t3">รอ<small>พิจารณา</small></th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
 }
 function viewWorkcheck(){
   const mode=S.wcMode||"day", people=wcPeople();
@@ -1336,7 +1360,7 @@ function viewWorkcheck(){
     <label class="lc-f">กลุ่มงาน <select id="wc_group"><option value="">ทุกกลุ่มงาน</option>${groups.map(g=>`<option ${S.wcGroup===g?"selected":""}>${esc(g)}</option>`).join("")}</select></label>
     <input id="wc_q" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน" value="${esc(S.wcQ||"")}" style="flex:0 1 220px"></div>
   ${mode==="day"?wcDayHtml(people):mode==="grid"?wcGridHtml(people):wcMonthHtml(people)}
-  <p class="muted" style="font-size:.85rem">ข้อมูลจากใบลาในระบบ: ลาที่อนุมัติแล้ว = ไม่มาทำงาน · ใบลารอพิจารณาแสดงแยกไว้ ยังไม่นับ · ใบลาที่ไม่อนุมัติหรือยกเลิกแล้ว ถือว่ามาทำงาน · การไปราชการหรือขาดงานไม่ได้บันทึกในระบบนี้</p>`;
+  <p class="muted" style="font-size:.85rem">✓ มาทำงาน = เจ้าหน้าที่ติ๊กเช็คแล้ว (บันทึกในชีต เช็ควันทำงาน) · การลามาจากใบลาในระบบ: ลาเต็มวันที่อนุมัติแล้วติ๊กไม่ได้ · ลาครึ่งวันติ๊กได้ นับครึ่งวัน · ใบลารอพิจารณายังไม่นับ</p>`;
 }
 
 function viewMine(){
@@ -1403,7 +1427,7 @@ function render(){
   }
   document.getElementById("fyWrap").hidden=false; ub.hidden=false;
   ub.innerHTML = `<span class="who"><b>${esc(S.me?.name||"")}</b><small>${S.isHR?"เจ้าหน้าที่ HR":S.isOfficer?"เจ้าหน้าที่อำนวยการ":"บุคลากร"}</small></span><button class="hb" data-act="pw-open">เปลี่ยนรหัสผ่าน</button><button class="hb" data-act="logout">ออกจากระบบ</button>`;
-  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · เช็ควันทำงานของบุคลากรทุกคน (ดูอย่างเดียว)" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
+  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · ติ๊กเช็ควันทำงานของบุคลากรทุกคน" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
   if(S.isHR){
     $tabs.hidden=false; $tabs.innerHTML = tabsHtml();
     $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, workcheck:viewWorkcheck, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
@@ -1442,6 +1466,8 @@ document.addEventListener("click", async ev => {
   if(a==="preview-close"){ S.previewAs=null; render(); return; }
   if(a==="wc-mode"){ S.wcMode=t.dataset.m; if(S.wcMode!=="day") S.wcYm=(S.wcDay||todayIso()).slice(0,7); render(); return; }
   if(a==="wc-goday"){ S.wcDay=t.dataset.d; S.wcMode="day"; render(); window.scrollTo(0,0); return; }
+  if(a==="wc-tick"){ const sid=t.dataset.s, d=t.dataset.d; wcSetAtt([sid], d, !S.att.has(sid+"|"+d)); return; }
+  if(a==="wc-tick-all"||a==="wc-untick-all"){ const ids=(t.dataset.ids||"").split(",").filter(Boolean); if(ids.length) wcSetAtt(ids, t.dataset.d, a==="wc-tick-all"); return; }
   if(a==="wc-show"){ S.wcShow=t.dataset.k; render(); return; }
   if(a==="wc-nav"){ const n=Number(t.dataset.d); S.wcDay = n ? shiftWorkDay(S.wcDay||todayIso(), n) : todayIso(); render(); return; }
   if(a==="wc-mnav"){ const n=Number(t.dataset.d); if(!n) S.wcYm=todayIso().slice(0,7); else { const [y,m]=(S.wcYm||todayIso().slice(0,7)).split("-").map(Number); S.wcYm=isoOf(new Date(Date.UTC(y,m-1+n,1))).slice(0,7); } render(); return; }
