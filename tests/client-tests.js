@@ -351,7 +351,8 @@
       await setv('#wc_d_txt', '02/02/2570'); await wait(120);
       const rowOf = n => [...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n));
       ok('officer sees บานเย็น on sick leave', /ลาป่วย/.test((rowOf('บานเย็น') || {}).innerText || ''), (rowOf('บานเย็น') || {}).innerText);
-      ok('officer sees others at work', /มาทำงาน/.test((rowOf('กิตติ') || {}).innerText || ''));
+      const nowIso = new Date().toISOString().slice(0, 10), fut = nowIso < '2027-02-02';
+      ok('officer sees others: at work (past) / not yet (future)', (fut ? /ยังไม่ถึงวัน/ : /มาทำงาน/).test((rowOf('กิตติ') || {}).innerText || ''), (rowOf('กิตติ') || {}).innerText);
       ok('officer: no note of others, no edit buttons', !/ความลับ/.test(text()) && !$('#app [data-act="person"]') && !$('#app [data-act="rv"]'));
       await setv('#wc_d_txt', '06/02/2570'); await wait(120);
       ok('weekend shows holiday notice', /วันหยุด/.test($('#app').innerText) && !rowOf('บานเย็น'));
@@ -367,6 +368,8 @@
       const cells = gr ? [...gr.querySelectorAll('td.wc-d')] : [];
       ok('grid: one cell per day of month', cells.length === 28, cells.length);
       ok('grid: sick code on 2 Feb, weekend shaded', cells[1] && cells[1].innerText.trim() === 'ป' && cells[5].classList.contains('wc-h') && !cells[5].innerText.trim(), cells[1] && cells[1].innerText);
+      ok('grid: name only (no group line)', gr && gr.querySelector('.wc-name').innerText.trim() === 'นางสาวบานเย็น แสงแก้ว', gr && gr.querySelector('.wc-name').innerText);
+      ok('grid: future day blank, past day ✓', cells[2] && cells[2].innerText.trim() === (nowIso < '2027-02-03' ? '' : '✓'), cells[2] && cells[2].innerText);
       await click('[data-act="wc-goday"][data-d="2027-02-03"]');
       ok('grid: click day opens daily view', $('#wc_d_txt').value === '03/02/2570', $('#wc_d_txt').value);
       await click('[data-act="tab"][data-v="mine"]');

@@ -1261,8 +1261,8 @@ function wcPeople(){
   return staffList().filter(p => (!g || groupOf(p)===g) && (!q || `${p.name} ${posLine(p)} ${orgLine(p)}`.toLowerCase().includes(q)))
     .sort((a,b)=>groupOf(a).localeCompare(groupOf(b),"th") || (a.name||"").localeCompare(b.name||"","th",{numeric:true}));
 }
-function wcStatusPill(x){
-  if(!x) return `<span class="pill wc-in">มาทำงาน</span>`;
+function wcStatusPill(x, future){
+  if(!x) return future ? `<span class="pill neutral">ยังไม่ถึงวัน</span>` : `<span class="pill wc-in">มาทำงาน</span>`;
   const K=KINDS[x.l.kind]||{cls:"neutral",label:esc(x.l.kind||"ลา")}, h=halfTxt(x.l);
   return `<span class="pill ${K.cls}">${K.label}${h?` (${h})`:""}</span>${x.pending?` <span class="pill wc-pend">รอพิจารณา</span>`:""}${h&&!x.pending?` <small class="muted">มาทำงานอีกครึ่งวัน</small>`:""}`;
 }
@@ -1276,10 +1276,10 @@ function wcDayHtml(people){
   const shown=rows.filter(r=>f==="all"||(f==="work"?!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
   const tile=(k,cls,lbl,n,sub)=>`<button type="button" class="stat ${cls} cx-tile ${f===k?"on":""}" data-act="wc-show" data-k="${k}" aria-pressed="${f===k}"><span class="lbl"><i></i>${lbl}</span><span class="val">${n}<small>คน</small></span>${sub?`<span class="lc-tsub">${sub}</span>`:""}</button>`;
   const name=p=>S.isHR?`<button class="linklike" data-act="person" data-id="${esc(p._id)}">${esc(p.name)}</button>`:`<b>${esc(p.name)}</b>`;
-  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน",cnt.work)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave,cnt.half?`ลาครึ่งวัน ${cnt.half} คน`:"")}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
+  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac",day>todayIso()?"ยังไม่ถึงวัน (ไม่มีใบลา)":"มาทำงาน",cnt.work)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave,cnt.half?`ลาครึ่งวัน ${cnt.half} คน`:"")}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
   ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>สถานะวันที่ ${thDate(day)}</th><th>ช่วงวันลา</th></tr></thead><tbody>
     ${shown.map((r,i)=>`<tr class="${r.x?"wc-off":""}"><td class="no">${i+1}</td><td>${name(r.p)}<br><small class="muted">${esc(posLine(r.p)||"-")}</small></td>
-      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${wcStatusPill(r.x)}</td>
+      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${wcStatusPill(r.x, day>todayIso())}</td>
       <td>${r.x?`${thDate(r.x.l.start)}${r.x.l.end!==r.x.l.start?" – "+thDate(r.x.l.end):""} <small class="muted">(${fmtN(r.x.l.days)} วัน)</small>`:'<span class="muted">-</span>'}</td></tr>`).join("")}
   </tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
 }
@@ -1290,10 +1290,11 @@ function wcMonthHtml(people){
   const inMonth=(l)=>{ const ds=leaveWorkDates(l), im=ds.filter(d=>d>=from&&d<=to); return !im.length?0:im.length===ds.length?Number(l.days||0):Math.min(im.length,Number(l.days||0)); };
   const rows=people.map(p=>{ const lv=(p.leaves||[]).reduce((s,l)=>s+inMonth(l),0), pd=(p.pending||[]).reduce((s,l)=>s+inMonth(l),0);
     const by={}; for(const l of p.leaves||[]){ const v=inMonth(l); if(v) by[l.kind]=(by[l.kind]||0)+v; }
-    return {p, lv, pd, by, work:Math.max(0,nWork-lv)}; });
+    const today=todayIso(); let work=0; for(const d of wdays){ if(d>today) break; const r=leaveOn(p,d); work += !r||r.pending ? 1 : (halfTxt(r.l)?0.5:0); }
+    return {p, lv, pd, by, work}; });
   const cell=v=>v?`<td class="num">${fmtN(v)}</td>`:`<td class="num muted">-</td>`;
   return `<p class="muted">${TH_MONTHS_FULL[m-1]} ${y+543} มีวันทำการ <b>${nWork}</b> วัน (ไม่รวมเสาร์-อาทิตย์และวันหยุดราชการ)</p>
-  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">มาทำงาน (วัน)</th><th class="num">รอพิจารณา</th></tr></thead><tbody>
+  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">มาทำงาน (วัน)<br><small class="muted">ถึงวันนี้</small></th><th class="num">รอพิจารณา</th></tr></thead><tbody>
   ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td><td class="num"><b>${fmtN(r.work)}</b></td>${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
   </tbody></table></div>`;
 }
@@ -1303,22 +1304,24 @@ function wcGridHtml(people){
   const ym=S.wcYm||(S.wcDay||todayIso()).slice(0,7), [y,m]=ym.split("-").map(Number), dim=new Date(Date.UTC(y,m,0)).getUTCDate();
   const today=todayIso(), hol=new Map((S.config.holidays||[]).map(h=>[h.d,h.n])), DOW=["อา","จ","อ","พ","พฤ","ศ","ส"];
   const days=[]; for(let d=1; d<=dim; d++){ const iso=`${ym}-${String(d).padStart(2,"0")}`, wd=parseD(iso).getUTCDay(); days.push({d, iso, wd, work:isWorkDay(iso), h:hol.get(iso)}); }
-  const nWork=days.filter(x=>x.work).length;
+  const nWork=days.filter(x=>x.work).length, nPast=days.filter(x=>x.work&&x.iso<=today).length;
   const head=days.map(x=>`<th class="wc-d ${x.work?"":"wc-h"} ${x.iso===today?"wc-today":""}" title="${thDate(x.iso)}${x.h?" · "+esc(x.h):!x.work?" · เสาร์-อาทิตย์":""}">${x.work?`<button type="button" data-act="wc-goday" data-d="${x.iso}" title="ดูรายวัน ${thDate(x.iso)}">${x.d}<small>${DOW[x.wd]}</small></button>`:`${x.d}<small>${DOW[x.wd]}</small>`}</th>`).join("");
-  const body=people.map(p=>{ let lv=0, pd=0;
+  const body=people.map(p=>{ let lv=0, pd=0, wk=0;
     const cells=days.map(x=>{
       if(!x.work) return `<td class="wc-d wc-h"></td>`;
       const r=leaveOn(p, x.iso);
-      if(!r) return `<td class="wc-d"><span class="wc-c in" title="มาทำงาน">✓</span></td>`;
+      const past = x.iso<=today;
+      if(!r){ if(!past) return `<td class="wc-d" title="ยังไม่ถึงวัน"></td>`; wk++; return `<td class="wc-d"><span class="wc-c in" title="มาทำงาน">✓</span></td>`; }
       const half=!!halfTxt(r.l), v=half?0.5:1, K=KINDS[r.l.kind]||{cls:"",label:"ลา"};
       if(r.pending) pd+=v; else lv+=v;
+      if(past) wk += r.pending ? 1 : 1-v;
       const tip=`${K.label}${half?" ("+halfTxt(r.l)+")":""}${r.pending?" · รอพิจารณา":""}`;
       return `<td class="wc-d"><span class="wc-c ${K.cls} ${half?"half":""} ${r.pending?"pend":""}" title="${tip}">${WC_CODE[r.l.kind]||"ล"}${half?"½":""}</span></td>`;
     }).join("");
-    return `<tr><th class="wc-name" scope="row">${esc(p.name)}<br><small>${esc(groupOf(p)||"-")}</small></th>${cells}
-      <td class="wc-tot t1">${lv?`<b>${fmtN(lv)}</b>`:`<span class="muted">-</span>`}</td><td class="wc-tot t2"><b>${fmtN(nWork-lv)}</b></td><td class="wc-tot t3">${pd?`<span class="pill wc-pend">${fmtN(pd)}</span>`:`<span class="muted">-</span>`}</td></tr>`; }).join("");
-  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-h" style="background:repeating-linear-gradient(135deg,var(--surface-2) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></span>เสาร์-อาทิตย์/วันหยุด</span><span class="spacer"></span><span>วันทำการ <b>${nWork}</b> วัน · กดเลขวันที่เพื่อดูรายวัน</span></div>
-  ${people.length?`<div class="wc-grid-wrap"><table class="wc-grid"><thead><tr><th class="wc-name">ชื่อ-สกุล</th>${head}<th class="wc-tot t1">ลา<small>(วัน)</small></th><th class="wc-tot t2">มาทำงาน<small>(วัน)</small></th><th class="wc-tot t3">รอ<small>พิจารณา</small></th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
+    return `<tr><th class="wc-name" scope="row">${esc(p.name)}</th>${cells}
+      <td class="wc-tot t1">${lv?`<b>${fmtN(lv)}</b>`:`<span class="muted">-</span>`}</td><td class="wc-tot t2"><b>${nPast?fmtN(wk):"-"}</b></td><td class="wc-tot t3">${pd?`<span class="pill wc-pend">${fmtN(pd)}</span>`:`<span class="muted">-</span>`}</td></tr>`; }).join("");
+  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-h" style="background:repeating-linear-gradient(135deg,var(--surface-2) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></span>เสาร์-อาทิตย์/วันหยุด</span><span class="spacer"></span><span>วันทำการ <b>${nWork}</b> วัน (ผ่านมาแล้ว ${nPast} วัน) · ช่องว่าง = ยังไม่ถึงวัน · กดเลขวันที่เพื่อดูรายวัน</span></div>
+  ${people.length?`<div class="wc-grid-wrap"><table class="wc-grid"><thead><tr><th class="wc-name">ชื่อ-สกุล</th>${head}<th class="wc-tot t1">ลา<small>(วัน)</small></th><th class="wc-tot t2">มาทำงาน<small>ถึงวันนี้</small></th><th class="wc-tot t3">รอ<small>พิจารณา</small></th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
 }
 function viewWorkcheck(){
   const mode=S.wcMode||"day", people=wcPeople();
