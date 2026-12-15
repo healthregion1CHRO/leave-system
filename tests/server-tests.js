@@ -457,7 +457,9 @@ window.runServerTests = function () {
     const nc = cid('320050066666');
     sd = B.saveStaff(OT, { name: 'นายใหม่ เพิ่มโดยอำนวยการ', group: 'กลุ่มงานอำนวยการ', ptype: 'gov', role: 'HR', cid: nc }).data;
     const nw = sd.staff.find(x => x.name.includes('เพิ่มโดยอำนวยการ'));
-    ok('officer adds staff (role forced บุคลากร)', nw && nw.role === 'บุคลากร' && !!B.login('นายใหม่ เพิ่มโดยอำนวยการ', nc).token);
+    ok('officer adds staff (role forced บุคลากร, cid ignored)', nw && nw.role === 'บุคลากร' && throws(() => B.login('นายใหม่ เพิ่มโดยอำนวยการ', nc)));
+    ok('officer adds with name + type only', !!B.saveStaff(OT, { name: 'นางสั้น สองช่อง', ptype: 'temp' }).data.staff.find(x => x.name === 'นางสั้น สองช่อง' && x.ptype === 'temp'));
+    ok('HR still needs cid for new staff', throws(() => B.saveStaff(HT, { name: 'นายไม่มี บัตร', ptype: 'gov' }), /เลขบัตร/));
     sd = B.saveStaff(OT, { id: nw.id, name: nw.name, position: 'นักจัดการงานทั่วไป', group: nw.group, ptype: 'gov', role: 'อำนวยการ' }).data;
     ok('officer edits staff, role unchanged', sd.staff.find(x => x.id === nw.id).position === 'นักจัดการงานทั่วไป' && sd.staff.find(x => x.id === nw.id).role === 'บุคลากร');
     const hrId = sd.staff.find(x => x.role === 'HR').id;

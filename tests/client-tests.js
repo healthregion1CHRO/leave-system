@@ -393,10 +393,11 @@
       await click('[data-act="tab"][data-v="staff"]');
       ok('officer staff tab: no edit on HR row', /จัดการโดย HR/.test($('#app').innerText) && !!$('[data-act="new-staff"]'));
       await click('[data-act="new-staff"]');
-      ok('officer staff form: role fixed', !$('#s_role') && /ตั้งบทบาทได้เฉพาะ HR/.test($('#staffForm').outerHTML));
-      await setv('#s_name', 'นายทดลอง เพิ่มใหม่', 'input'); await setv('#s_cid', cid('320050012121'), 'input');
+      const fields = [...document.querySelectorAll('#staffForm input, #staffForm select')].map(x => x.id);
+      ok('officer staff form: name + type only', JSON.stringify(fields) === '["s_name","s_type"]', JSON.stringify(fields));
+      await setv('#s_name', 'นายทดลอง เพิ่มใหม่', 'input'); await setv('#s_type', 'temp');
       $('#staffForm').requestSubmit(); await wait(250);
-      ok('officer adds staff', staffRow('นายทดลอง เพิ่มใหม่') && staffRow('นายทดลอง เพิ่มใหม่')[7] === 'บุคลากร');
+      ok('officer adds staff (name + type, no password yet)', staffRow('นายทดลอง เพิ่มใหม่') && staffRow('นายทดลอง เพิ่มใหม่')[7] === 'บุคลากร' && staffRow('นายทดลอง เพิ่มใหม่')[6] === 'temp' && !staffRow('นายทดลอง เพิ่มใหม่')[10], JSON.stringify(staffRow('นายทดลอง เพิ่มใหม่')));
       const nid = staffRow('นายทดลอง เพิ่มใหม่')[0];
       await click(`[data-act="ask-del-staff"][data-id="${nid}"]`);
       await click('#confirmDel'); await wait(250);

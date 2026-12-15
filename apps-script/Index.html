@@ -1033,6 +1033,9 @@ function staffModal(){
       <span class="spacer"></span><button type="button" class="ghost small" data-act="cancel-staff" aria-label="ปิด">✕</button></div>
     <div class="m-body"><div class="grid-form">
       <label class="field"><span>ชื่อ-สกุล *</span><input id="s_name" required value="${esc(e.name)}" placeholder="นายสมชาย ใจดี"></label>
+      ${!S.isHR ? `<label class="field"><span>ประเภทบุคลากร *</span><select id="s_type">${typeOpts}</select></label>
+      <div class="field wide"><div class="notice">${e.id?"แก้ไขได้เฉพาะชื่อ-สกุลและประเภท · ข้อมูลอื่นและรหัสผ่านแก้ไขโดย HR":"บุคลากรที่เพิ่มจะแสดงในเช็ควันทำงานทันที · เข้าสู่ระบบได้เมื่อ HR ตั้งรหัสผ่านให้ (เมนูบัญชีผู้ใช้ → รีเซ็ตรหัสผ่าน)"}</div></div>
+    </div></div>` : `
       <label class="field"><span>ตำแหน่ง</span><input id="s_pos" value="${esc(e.position)}" placeholder="เช่น นักทรัพยากรบุคคล"></label>
       <label class="field"><span>ระดับ</span><select id="s_level"><option value="">— ไม่ระบุ —</option>${levelOptions(e.level)}</select></label>
       <label class="field"><span>กลุ่มงาน</span><select id="s_group"><option value="">— เลือกกลุ่มงาน —</option>${groupOptions(e.group)}</select></label>
@@ -1043,7 +1046,7 @@ function staffModal(){
       <label class="field"><span>บทบาทในระบบ${!S.isHR?" (ตั้งบทบาทได้เฉพาะ HR)":""}</span>${!S.isHR?`<input value="${e.id?esc(e.role=="HR"?"เจ้าหน้าที่ HR":e.role==="อำนวยการ"?"เฉพาะอำนวยการ":"บุคลากร"):"บุคลากร"}" disabled>`:`<select id="s_role"><option value="บุคลากร" ${e.role!=="HR"&&e.role!=="อำนวยการ"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงาน + เพิ่ม/ลบบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select>`}</label>
       <label class="field"><span>เลขบัตรประชาชน 13 หลัก ${e.id?"(เว้นว่าง = ใช้รหัสผ่านเดิม)":"*"}</span><input id="s_cid" inputmode="numeric" autocomplete="off" maxlength="17" value="${esc(e.cid||"")}" placeholder="${e.id?"กรอกเมื่อต้องการรีเซ็ตรหัสผ่าน":"ใช้เป็นรหัสผ่านเริ่มต้น"}"></label>
       <div class="field wide"><div class="notice">ผู้ใช้งาน = ชื่อ-นามสกุลตามที่บันทึก · รหัสผ่านเริ่มต้น = เลขบัตรประชาชน ระบบเก็บเลขบัตรแบบเข้ารหัส ไม่เก็บตัวเลขจริง</div></div>
-    </div></div>
+    </div></div>`}
     <div class="m-foot">${e.id&&canDelStaff(S.staff.get(e.id))?`<button type="button" class="ghost icon-btn" style="color:var(--danger);margin-right:auto" data-act="ask-del-staff" data-id="${esc(e.id)}">${ICON.trash}ลบบุคลากรนี้</button>`:""}
       <button type="button" class="ghost" data-act="cancel-staff">ยกเลิก</button><button type="submit" class="primary">${e.id?"บันทึกการแก้ไข":"เพิ่มบุคลากร"}</button></div>
   </form></div>`;
@@ -1700,7 +1703,7 @@ document.addEventListener("submit", async ev => {
     captureStaffForm(); const e=S.editStaff;
     if(!e.name.trim()){ toast("กรอกชื่อ-สกุล"); return; }
     const cid=(e.cid||"").replace(/\D/g,"");
-    if(!e.id && cid.length!==13){ toast("กรอกเลขบัตรประชาชน 13 หลัก เพื่อใช้เป็นรหัสผ่านเริ่มต้น"); document.getElementById("s_cid")?.focus(); return; }
+    if(!e.id && S.isHR && cid.length!==13){ toast("กรอกเลขบัตรประชาชน 13 หลัก เพื่อใช้เป็นรหัสผ่านเริ่มต้น"); document.getElementById("s_cid")?.focus(); return; }
     if(e.id && cid && cid.length!==13){ toast("เลขบัตรประชาชนต้องมี 13 หลัก"); return; }
     try{
       await call("saveStaff", {id:e.id, name:e.name.trim(), position:e.position.trim(), level:e.level||"", group:e.group.trim(), section:e.section.trim(), ptype:e.ptype, role:e.role, cid});

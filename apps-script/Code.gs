@@ -439,7 +439,8 @@ function saveStaff(token, st) {
   if (!name) throw new Error('กรอกชื่อ-สกุล');
   var ptype = typeCode_(st.ptype);
   var role = roleOf_(st.role);
-  var cid = digits_(st.cid);
+  // อำนวยการกรอกแค่ชื่อ-สกุลและประเภท: ไม่รับเลขบัตร/รหัสผ่าน (HR เป็นผู้ตั้งรหัสผ่านให้ภายหลัง)
+  var cid = u.isHR ? digits_(st.cid) : '';
   if (cid && !validCid_(cid)) throw new Error('เลขบัตรประชาชนไม่ถูกต้อง ตรวจสอบอีกครั้ง');
   withLock_(function () {
     var rows = staffRows_();
@@ -461,10 +462,10 @@ function saveStaff(token, st) {
       }
       if (r.name !== name) renameInSheet_(SH.LEAVES, 2, 3, r.id, name), renameInSheet_(SH.PENDING, 2, 3, r.id, name), renameInSheet_(SH.CARRY, 1, 2, r.id, name);
     } else {
-      if (!cid) throw new Error('กรอกเลขบัตรประชาชนเพื่อใช้เป็นรหัสผ่านเริ่มต้น');
+      if (!cid && u.isHR) throw new Error('กรอกเลขบัตรประชาชนเพื่อใช้เป็นรหัสผ่านเริ่มต้น');
       if (!u.isHR) role = 'บุคลากร';
-      var salt2 = Utilities.getUuid();
-      var nid = appendStaff_({ name: name, position: st.position, level: st.level, group: st.group, section: st.section, ptype: ptype, role: role }, salt2, hash_(salt2, cid));
+      var salt2 = cid ? Utilities.getUuid() : '';
+      var nid = appendStaff_({ name: name, position: st.position, level: st.level, group: st.group, section: st.section, ptype: ptype, role: role }, salt2, cid ? hash_(salt2, cid) : '');
       // บุคลากรใหม่ไม่มีวันลาพักผ่อนสะสมจากปีก่อน: บันทึกยอดยกมา 0 ไม่ให้ระบบคำนวณย้อนไปถึงปีเริ่มต้น
       var fyNow = fyOf_(Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'));
       if (fyNow > (Number(getSetting_('startFY')) || 2570)) sheet_(SH.CARRY).appendRow([nid, name, fyNow, '', '', 0]);
