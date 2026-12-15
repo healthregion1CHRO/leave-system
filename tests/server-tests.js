@@ -422,5 +422,38 @@ window.runServerTests = function () {
     ok('menuUpdateNow from web: no reset, no new version', threw && u.props.get('GH_SHA') === shaBefore && ver === verBefore);
     u.env.SpreadsheetApp.getUi = getUi;
   } catch (e) { out.push('CRASH4 ' + e.stack); }
+
+  // บทบาทเฉพาะอำนวยการ: เช็ควันทำงานของทุกคน ดูอย่างเดียว ไม่เห็นเหตุผลการลาของคนอื่น
+  try {
+    const o = GasMock.loadServer(window.CODE_GS), B = o.api;
+    const hc = cid('110170012345');
+    o.prompts.push('นายทดสอบ ผู้ดูแล', hc); B.setupSystem();
+    const HT = B.login('ทดสอบ ผู้ดูแล', hc).token;
+    const oc = cid('320050077777'), ac = cid('320050088888');
+    let d = B.saveStaff(HT, { name: 'นางอำนวย ตรวจงาน', group: 'กลุ่มงานอำนวยการ', ptype: 'gov', role: 'อำนวยการ', cid: oc }).data;
+    d = B.saveStaff(HT, { name: 'นายเอ ทดสอบ', group: 'กลุ่มงานยุทธศาสตร์และแผนงาน', ptype: 'gov', cid: ac }).data;
+    const off = d.staff.find(x => x.name.includes('อำนวย')), a = d.staff.find(x => x.name.includes('เอ'));
+    ok('officer: role saved as อำนวยการ', off.role === 'อำนวยการ' && o.ss.getSheetByName('บุคลากร')._s.rows.find(r => r[1] === off.name)[7] === 'อำนวยการ');
+    ok('officer: legacy label เฉพาะอำนวยการ accepted', B.saveStaff(HT, { id: off.id, name: off.name, group: off.group, ptype: 'gov', role: 'เฉพาะอำนวยการ' }).data.staff.find(x => x.id === off.id).role === 'อำนวยการ');
+    B.addLeave(HT, { staffId: a.id, kind: 'sick', start: '2026-12-01', end: '2026-12-01', days: 1, note: 'ผลตรวจโรค', docNo: '9/2569', status: 'approved' });
+    B.addLeave(HT, { staffId: a.id, kind: 'personal', start: '2026-12-02', end: '2026-12-02', days: 1, status: 'pending' });
+    B.addLeave(HT, { staffId: a.id, kind: 'vacation', start: '2026-12-03', end: '2026-12-03', days: 1, status: 'rejected', rejectReason: 'ไม่ได้' });
+    const OL = B.login('นางอำนวย ตรวจงาน', oc), OT = OL.token, od = OL.data;
+    ok('officer: login data flags', od.isOfficer === true && od.isHR === false);
+    ok('officer: sees all staff', od.staff.length === 3, od.staff.length);
+    ok('officer: no account fields', od.staff.every(x => x.hasPassword === undefined && x.lastLogin === undefined && x.mustChange === undefined));
+    const al = od.leaves.filter(l => l.staffId === a.id);
+    ok('officer: approved + pending only (rejected hidden)', al.length === 2 && al.some(l => l.status === 'pending') && !al.some(l => l.status === 'rejected'), al);
+    ok('officer: note/docNo/recorder of others hidden', al.every(l => !l.note && !l.docNo && !l.recordedBy && !l.reviewedBy));
+    ok('officer: no carry of others', od.carry.every(c => c.staffId === off.id));
+    const lid = al[0].id;
+    ok('officer cannot addLeave', throws(() => B.addLeave(OT, { staffId: a.id, kind: 'sick', start: '2026-12-08', end: '2026-12-08', days: 1 }), /HR/));
+    ok('officer cannot reviewLeave', throws(() => B.reviewLeave(OT, lid, 'rejected', 'x'), /HR/));
+    ok('officer cannot cancelLeave', throws(() => B.cancelLeave(OT, lid, 'x'), /HR/));
+    ok('officer cannot deleteLeave', throws(() => B.deleteLeave(OT, lid), /HR/));
+    ok('officer cannot saveStaff', throws(() => B.saveStaff(OT, { id: off.id, name: off.name, role: 'HR' }), /HR/));
+    ok('officer cannot exportSheet', throws(() => B.exportSheet(OT, 'x', [['a']]), /HR/));
+    ok('plain staff still self-only', B.login('นายเอ ทดสอบ', ac).data.staff.length === 1);
+  } catch (e) { out.push('CRASH5 ' + e.stack); }
   return out;
 };

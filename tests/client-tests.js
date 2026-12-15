@@ -331,6 +331,38 @@
       await setv('#rj_reason', 'ช่วงนั้นคนพอ', 'input');
       $('#rjForm').requestSubmit(); await wait(250);
       ok('HR reject cancel writes sheet', row(req[0])[14] === 'ไม่อนุมัติการยกเลิก' && row(req[0])[24] === 'ช่วงนั้นคนพอ' && !$('#tabs .tab-badge'), JSON.stringify(row(req[0])));
+
+      // เมนูเช็ควันทำงาน + บทบาทเฉพาะอำนวยการ
+      const HT = A.login('นายทดสอบ ผู้ดูแล', 'hrpass123').token, OF_CID = cid('320050099999');
+      const wcBid = staffRow('นางสาวบานเย็น แสงแก้ว')[0];
+      A.addLeave(HT, { staffId: wcBid, kind: 'sick', start: '2027-02-02', end: '2027-02-02', days: 1, note: 'ความลับ', status: 'approved' });
+      A.saveStaff(HT, { name: 'นางอำนวย ตรวจงาน', group: 'กลุ่มงานอำนวยการ', ptype: 'gov', role: 'อำนวยการ', cid: OF_CID });
+      m.cache.clear();
+      await click('[data-act="tab"][data-v="workcheck"]');
+      ok('HR has workcheck tab', /เช็ควันทำงานของบุคลากร/.test($('#app').innerText));
+      await click('[data-act="tab"][data-v="staff"]');
+      ok('role option เฉพาะอำนวยการ in staff form', (await (async () => { await click('[data-act="new-staff"]'); const o = [...($('#s_role') || { options: [] }).options].map(x => x.value); await click('[data-act="cancel-staff"]'); return o; })()).includes('อำนวยการ'));
+      await click('[data-act="logout"]'); await wait(150);
+      await login('นางอำนวย ตรวจงาน', OF_CID);
+      if ($('#pwForm')) await click('[data-act="pw-close"]');
+      const tabs = [...document.querySelectorAll('#tabs [data-act="tab"]')].map(b => b.dataset.v);
+      ok('officer tabs = workcheck + mine', JSON.stringify(tabs) === '["workcheck","mine"]', JSON.stringify(tabs));
+      ok('officer header label', /เจ้าหน้าที่อำนวยการ/.test($('#userbox').innerText));
+      await setv('#wc_d_txt', '02/02/2570'); await wait(120);
+      const rowOf = n => [...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n));
+      ok('officer sees บานเย็น on sick leave', /ลาป่วย/.test((rowOf('บานเย็น') || {}).innerText || ''), (rowOf('บานเย็น') || {}).innerText);
+      ok('officer sees others at work', /มาทำงาน/.test((rowOf('กิตติ') || {}).innerText || ''));
+      ok('officer: no note of others, no edit buttons', !/ความลับ/.test(text()) && !$('#app [data-act="person"]') && !$('#app [data-act="rv"]'));
+      await setv('#wc_d_txt', '06/02/2570'); await wait(120);
+      ok('weekend shows holiday notice', /วันหยุด/.test($('#app').innerText) && !rowOf('บานเย็น'));
+      await click('[data-act="wc-nav"][data-d="1"]');
+      ok('next workday skips to Monday', $('#wc_d_txt').value === '08/02/2570', $('#wc_d_txt').value);
+      await click('[data-act="wc-mode"][data-m="month"]');
+      ok('month summary lists days', /วันทำการ/.test($('#app').innerText) && /มาทำงาน \(วัน\)/.test($('#app').innerText));
+      await setv('#wc_q', 'บานเย็น', 'input');
+      ok('search filters month table', document.querySelectorAll('#app tbody tr').length === 1);
+      await click('[data-act="tab"][data-v="mine"]');
+      ok('officer can open own leave page', /การลาของฉัน/.test($('#app').innerText));
     } catch (e) { log.push('CRASH ' + e.stack); }
     ok('no JS errors', window.__errors.length === 0, JSON.stringify(window.__errors));
     return log;

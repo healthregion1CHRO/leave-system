@@ -209,6 +209,9 @@ tr.cancelled td.strike{text-decoration:line-through;color:var(--muted)}
 .seg button[aria-pressed="true"].pending{background:var(--pend-soft);color:var(--pend);font-weight:600}
 .seg button[aria-pressed="true"].approved{background:var(--ok-soft);color:var(--ok);font-weight:600}
 .seg button[aria-pressed="true"].rejected{background:var(--danger-soft);color:var(--danger);font-weight:600}
+.seg button[aria-pressed="true"].on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.pill.wc-in{background:var(--ok-soft);color:var(--ok)} .pill.wc-pend{background:var(--pend-soft);color:var(--pend)}
+tr.wc-off td{background:var(--surface-2)}
 .rv-stack{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .rv-lbl{font-size:.76rem;color:var(--muted)}
 .rj-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
@@ -549,7 +552,7 @@ function gas(fn, args){
   });
 }
 function applyData(d){
-  S.me = d.me; S.isHR = !!d.isHR;
+  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer;
   S.config = {...DEFAULT_CONFIG, ...d.config, types: Object.keys(d.config.types||{}).length ? d.config.types : DEFAULT_CONFIG.types};
   const m = new Map();
   for(const st of d.staff) m.set(st.id, {...st, leaves:[], cancelled:[], pending:[], rejected:[], carry:{}, carryK:{sick:{}, personal:{}}});
@@ -579,7 +582,7 @@ async function call(fn, ...args){
 }
 function saveToken(t){ try{ if(t) sessionStorage.setItem("leave.token", t); else sessionStorage.removeItem("leave.token"); }catch(e){} }
 function doLogout(silent){
-  const t=S.token; S.token=null; saveToken(null); S.staff=new Map(); S.myDoc=null; S.me=null; S.isHR=false; S.view="summary"; S.editStaff=null; S.delStaff=null; S.pwModal=null; S.resetFor=null; S.reqOpen=false; S.draft=null; S.confirmKey=null;
+  const t=S.token; S.token=null; saveToken(null); S.staff=new Map(); S.myDoc=null; S.me=null; S.isHR=false; S.isOfficer=false; S.view="summary"; S.editStaff=null; S.delStaff=null; S.pwModal=null; S.resetFor=null; S.reqOpen=false; S.draft=null; S.confirmKey=null;
   if(t && !silent) gas("logout",[t]).catch(()=>{});
   render();
 }
@@ -595,7 +598,7 @@ function fyOptions(){
   $fy.innerHTML = list.map(f=>`<option value="${f}" ${f===S.fy?"selected":""}>${f}</option>`).join("");
 }
 function tabsHtml(){
-  const t = [["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
+  const t = [["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["workcheck","เช็ควันทำงาน"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
   // ตัวเลขบนเมนู: รอพิจารณา = ใบลา · ยกเลิกวันลา = คำขอยกเลิกที่รอพิจารณา
   const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length};
   return t.map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k||(S.view==="person"&&k==="summary")?'aria-current="page"':""}>${l}${cnt[k]?`<span class="tab-badge" aria-label="${cnt[k]} รายการ">${cnt[k]}</span>`:""}</button>`).join("");
@@ -1006,7 +1009,7 @@ function staffModal(){
         ? `<select id="s_section"><option value="">— เลือกงาน —</option>${subs.map(x=>`<option value="${esc(x)}" ${e.section===x?"selected":""}>${esc(x)}${base.includes(x)?"":" (ข้อมูลเดิม)"}</option>`).join("")}</select>`
         : `<select id="s_section" disabled><option value="">${e.group?"กลุ่มงานนี้ไม่มีงานย่อย":"เลือกกลุ่มงานก่อน"}</option></select>`}</label>
       <label class="field"><span>ประเภทบุคลากร</span><select id="s_type">${typeOpts}</select></label>
-      <label class="field"><span>บทบาทในระบบ</span><select id="s_role"><option value="บุคลากร" ${e.role!=="HR"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select></label>
+      <label class="field"><span>บทบาทในระบบ</span><select id="s_role"><option value="บุคลากร" ${e.role!=="HR"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (เช็ควันทำงานของบุคลากร ดูอย่างเดียว)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select></label>
       <label class="field"><span>เลขบัตรประชาชน 13 หลัก ${e.id?"(เว้นว่าง = ใช้รหัสผ่านเดิม)":"*"}</span><input id="s_cid" inputmode="numeric" autocomplete="off" maxlength="17" value="${esc(e.cid||"")}" placeholder="${e.id?"กรอกเมื่อต้องการรีเซ็ตรหัสผ่าน":"ใช้เป็นรหัสผ่านเริ่มต้น"}"></label>
       <div class="field wide"><div class="notice">ผู้ใช้งาน = ชื่อ-นามสกุลตามที่บันทึก · รหัสผ่านเริ่มต้น = เลขบัตรประชาชน ระบบเก็บเลขบัตรแบบเข้ารหัส ไม่เก็บตัวเลขจริง</div></div>
     </div></div>
@@ -1026,7 +1029,7 @@ function deleteModal(){
 }
 
 function roleStatus(p){
-  const r = p.role==="HR" ? `<span class="pill" style="background:var(--vac-soft);color:var(--vac)">HR</span>` : "";
+  const r = p.role==="HR" ? `<span class="pill" style="background:var(--vac-soft);color:var(--vac)">HR</span>` : p.role==="อำนวยการ" ? `<span class="pill" style="background:var(--accent-soft);color:var(--accent)">อำนวยการ</span>` : "";
   const st = !p.hasPassword ? `<span class="pill warn">ยังไม่มีรหัสผ่าน</span>` : p.mustChange ? `<span class="pill k-per">ใช้เลขบัตรเป็นรหัส</span>` : `<span class="pill" style="background:var(--accent-soft);color:var(--accent-strong)">ตั้งรหัสผ่านเองแล้ว</span>`;
   return `<span class="row" style="gap:6px;display:inline-flex">${r}${st}</span>`;
 }
@@ -1222,6 +1225,72 @@ function viewCalendar(){
   <p class="muted" style="font-size:.85rem">แสดงเฉพาะวันทำการ (ไม่รวมเสาร์-อาทิตย์และวันหยุดราชการ) · ไม่รวมรายการที่ยกเลิกแล้ว · กดที่วันเพื่อดูรายละเอียด กดชื่อเพื่อดูสรุปรายบุคคล</p>`;
 }
 
+// ---------- เช็ควันทำงานของบุคลากร (HR + บทบาทอำนวยการ): ใครมาทำงาน ใครลา ในวันที่เลือก / สรุปรายเดือน ----------
+// นับเป็นวันลา = อนุมัติแล้วและไม่ได้ยกเลิก · รอพิจารณา = แสดงแยก (ยังไม่นับ) · ไม่อนุมัติ/ยกเลิก = ถือว่ามาทำงาน
+const isWorkDay = iso => { const wd=parseD(iso).getUTCDay(); return wd!==0 && wd!==6 && !holidaySet().has(iso); };
+const shiftWorkDay = (iso, n) => { let d=parseD(iso); for(let i=0;i<400;i++){ d.setUTCDate(d.getUTCDate()+n); if(isWorkDay(isoOf(d))) return isoOf(d); } return iso; };
+function leaveOn(p, iso){
+  const hit = ls => ls.find(l => l.start<=iso && iso<=l.end && leaveWorkDates(l).includes(iso));
+  const l = hit(p.leaves||[]); if(l) return {l, pending:false};
+  const q = hit(p.pending||[]); return q ? {l:q, pending:true} : null;
+}
+function wcPeople(){
+  const g=S.wcGroup||"", q=(S.wcQ||"").trim().toLowerCase();
+  return staffList().filter(p => (!g || groupOf(p)===g) && (!q || `${p.name} ${posLine(p)} ${orgLine(p)}`.toLowerCase().includes(q)))
+    .sort((a,b)=>groupOf(a).localeCompare(groupOf(b),"th") || (a.name||"").localeCompare(b.name||"","th",{numeric:true}));
+}
+function wcStatusPill(x){
+  if(!x) return `<span class="pill wc-in">มาทำงาน</span>`;
+  const K=KINDS[x.l.kind]||{cls:"neutral",label:esc(x.l.kind||"ลา")}, h=halfTxt(x.l);
+  return `<span class="pill ${K.cls}">${K.label}${h?` (${h})`:""}</span>${x.pending?` <span class="pill wc-pend">รอพิจารณา</span>`:""}${h&&!x.pending?` <small class="muted">มาทำงานอีกครึ่งวัน</small>`:""}`;
+}
+function wcDayHtml(people){
+  const day=S.wcDay||todayIso(), hol=(S.config.holidays||[]).find(h=>h.d===day), wd=parseD(day).getUTCDay();
+  if(!isWorkDay(day)) return `<div class="panel empty"><h3>${thDate(day)} เป็นวันหยุด${hol?` · ${esc(hol.n)}`:wd===0||wd===6?" (เสาร์-อาทิตย์)":""}</h3><p>ไม่ต้องเช็ควันทำงาน · กด ‹ › เพื่อไปวันทำการก่อนหน้าหรือถัดไป</p></div>`;
+  const rows=people.map(p=>({p, x:leaveOn(p, day)}));
+  const cnt={all:rows.length, work:0, leave:0, pend:0, half:0};
+  for(const r of rows){ if(!r.x) cnt.work++; else if(r.x.pending) cnt.pend++; else { cnt.leave++; if(halfTxt(r.x.l)) cnt.half++; } }
+  const f=S.wcShow||"all";
+  const shown=rows.filter(r=>f==="all"||(f==="work"?!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
+  const tile=(k,cls,lbl,n,sub)=>`<button type="button" class="stat ${cls} cx-tile ${f===k?"on":""}" data-act="wc-show" data-k="${k}" aria-pressed="${f===k}"><span class="lbl"><i></i>${lbl}</span><span class="val">${n}<small>คน</small></span>${sub?`<span class="lc-tsub">${sub}</span>`:""}</button>`;
+  const name=p=>S.isHR?`<button class="linklike" data-act="person" data-id="${esc(p._id)}">${esc(p.name)}</button>`:`<b>${esc(p.name)}</b>`;
+  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน",cnt.work)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave,cnt.half?`ลาครึ่งวัน ${cnt.half} คน`:"")}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
+  ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>สถานะวันที่ ${thDate(day)}</th><th>ช่วงวันลา</th></tr></thead><tbody>
+    ${shown.map((r,i)=>`<tr class="${r.x?"wc-off":""}"><td class="no">${i+1}</td><td>${name(r.p)}<br><small class="muted">${esc(posLine(r.p)||"-")}</small></td>
+      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${wcStatusPill(r.x)}</td>
+      <td>${r.x?`${thDate(r.x.l.start)}${r.x.l.end!==r.x.l.start?" – "+thDate(r.x.l.end):""} <small class="muted">(${fmtN(r.x.l.days)} วัน)</small>`:'<span class="muted">-</span>'}</td></tr>`).join("")}
+  </tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
+}
+function wcMonthHtml(people){
+  const ym=S.wcYm||(S.wcDay||todayIso()).slice(0,7), [y,m]=ym.split("-").map(Number), dim=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const from=`${ym}-01`, to=`${ym}-${String(dim).padStart(2,"0")}`;
+  const wdays=leaveWorkDates({start:from,end:to}), nWork=wdays.length;
+  const inMonth=(l)=>{ const ds=leaveWorkDates(l), im=ds.filter(d=>d>=from&&d<=to); return !im.length?0:im.length===ds.length?Number(l.days||0):Math.min(im.length,Number(l.days||0)); };
+  const rows=people.map(p=>{ const lv=(p.leaves||[]).reduce((s,l)=>s+inMonth(l),0), pd=(p.pending||[]).reduce((s,l)=>s+inMonth(l),0);
+    const by={}; for(const l of p.leaves||[]){ const v=inMonth(l); if(v) by[l.kind]=(by[l.kind]||0)+v; }
+    return {p, lv, pd, by, work:Math.max(0,nWork-lv)}; });
+  const cell=v=>v?`<td class="num">${fmtN(v)}</td>`:`<td class="num muted">-</td>`;
+  return `<p class="muted">${TH_MONTHS_FULL[m-1]} ${y+543} มีวันทำการ <b>${nWork}</b> วัน (ไม่รวมเสาร์-อาทิตย์และวันหยุดราชการ)</p>
+  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">มาทำงาน (วัน)</th><th class="num">รอพิจารณา</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td><td class="num"><b>${fmtN(r.work)}</b></td>${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
+  </tbody></table></div>`;
+}
+function viewWorkcheck(){
+  const mode=S.wcMode||"day", people=wcPeople();
+  const groups=[...new Set(staffList().map(groupOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"th"));
+  const ym=S.wcYm||(S.wcDay||todayIso()).slice(0,7), [y,m]=ym.split("-").map(Number);
+  const nav = mode==="day"
+    ? `<button class="ghost small" data-act="wc-nav" data-d="-1" aria-label="วันทำการก่อนหน้า">‹</button><div style="flex:0 1 200px">${dateField("wc_d", S.wcDay||todayIso(), {label:"วันที่เช็ค"})}</div><button class="ghost small" data-act="wc-nav" data-d="1" aria-label="วันทำการถัดไป">›</button><button class="ghost small" data-act="wc-nav" data-d="0">วันนี้</button>`
+    : `<button class="ghost small" data-act="wc-mnav" data-d="-1" aria-label="เดือนก่อน">‹</button><h3 class="lc-title">${TH_MONTHS_FULL[m-1]} ${y+543}</h3><button class="ghost small" data-act="wc-mnav" data-d="1" aria-label="เดือนถัดไป">›</button><button class="ghost small" data-act="wc-mnav" data-d="0">เดือนนี้</button>`;
+  return `<div class="row"><h2 style="margin:0">เช็ควันทำงานของบุคลากร</h2><span class="spacer"></span>
+    <div class="seg" role="group" aria-label="มุมมอง"><button type="button" class="small ${mode==="day"?"on":""}" data-act="wc-mode" data-m="day" aria-pressed="${mode==="day"}">รายวัน</button><button type="button" class="small ${mode==="month"?"on":""}" data-act="wc-mode" data-m="month" aria-pressed="${mode==="month"}">สรุปรายเดือน</button></div></div>
+  <div class="lc-bar">${nav}<span class="spacer"></span>
+    <label class="lc-f">กลุ่มงาน <select id="wc_group"><option value="">ทุกกลุ่มงาน</option>${groups.map(g=>`<option ${S.wcGroup===g?"selected":""}>${esc(g)}</option>`).join("")}</select></label>
+    <input id="wc_q" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน" value="${esc(S.wcQ||"")}" style="flex:0 1 220px"></div>
+  ${mode==="day"?wcDayHtml(people):wcMonthHtml(people)}
+  <p class="muted" style="font-size:.85rem">ข้อมูลจากใบลาในระบบ: ลาที่อนุมัติแล้ว = ไม่มาทำงาน · ใบลารอพิจารณาแสดงแยกไว้ ยังไม่นับ · ใบลาที่ไม่อนุมัติหรือยกเลิกแล้ว ถือว่ามาทำงาน · การไปราชการหรือขาดงานไม่ได้บันทึกในระบบนี้</p>`;
+}
+
 function viewMine(){
   if(S.myDoc===undefined) return `<div class="panel empty"><h3>กำลังโหลดข้อมูลการลาของคุณ…</h3></div>`;
   if(!S.myDoc) return `<div class="panel empty"><h3>ยังไม่พบข้อมูลการลาของคุณ</h3>
@@ -1285,11 +1354,16 @@ function render(){
     return;
   }
   document.getElementById("fyWrap").hidden=false; ub.hidden=false;
-  ub.innerHTML = `<span class="who"><b>${esc(S.me?.name||"")}</b><small>${S.isHR?"เจ้าหน้าที่ HR":"บุคลากร"}</small></span><button class="hb" data-act="pw-open">เปลี่ยนรหัสผ่าน</button><button class="hb" data-act="logout">ออกจากระบบ</button>`;
-  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
+  ub.innerHTML = `<span class="who"><b>${esc(S.me?.name||"")}</b><small>${S.isHR?"เจ้าหน้าที่ HR":S.isOfficer?"เจ้าหน้าที่อำนวยการ":"บุคลากร"}</small></span><button class="hb" data-act="pw-open">เปลี่ยนรหัสผ่าน</button><button class="hb" data-act="logout">ออกจากระบบ</button>`;
+  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · เช็ควันทำงานของบุคลากรทุกคน (ดูอย่างเดียว)" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
   if(S.isHR){
     $tabs.hidden=false; $tabs.innerHTML = tabsHtml();
-    $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
+    $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, workcheck:viewWorkcheck, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
+  } else if(S.isOfficer){
+    // บทบาทอำนวยการ: เช็ควันทำงาน (ดูอย่างเดียว) + การลาของตนเอง
+    if(S.view!=="mine") S.view="workcheck";
+    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k?`aria-current="page"`:""}>${l}</button>`).join("");
+    $app.innerHTML = S.view==="mine" ? viewMine() : viewWorkcheck();
   } else {
     $tabs.hidden=true; $app.innerHTML = viewMine();
   }
@@ -1318,6 +1392,10 @@ document.addEventListener("click", async ev => {
   if(a==="reset-close"){ S.resetFor=null; render(); return; }
   if(a==="preview"){ S.previewAs=id; render(); window.scrollTo(0,0); return; }
   if(a==="preview-close"){ S.previewAs=null; render(); return; }
+  if(a==="wc-mode"){ S.wcMode=t.dataset.m; if(S.wcMode==="month") S.wcYm=(S.wcDay||todayIso()).slice(0,7); render(); return; }
+  if(a==="wc-show"){ S.wcShow=t.dataset.k; render(); return; }
+  if(a==="wc-nav"){ const n=Number(t.dataset.d); S.wcDay = n ? shiftWorkDay(S.wcDay||todayIso(), n) : todayIso(); render(); return; }
+  if(a==="wc-mnav"){ const n=Number(t.dataset.d); if(!n) S.wcYm=todayIso().slice(0,7); else { const [y,m]=(S.wcYm||todayIso().slice(0,7)).split("-").map(Number); S.wcYm=isoOf(new Date(Date.UTC(y,m-1+n,1))).slice(0,7); } render(); return; }
   if(a==="cal-kind"){ S.calKind=t.dataset.k==="all"?"all":t.dataset.k; render(); return; }
   if(a==="cal-per"){ ev.preventDefault(); S.calPerOpen=!S.calPerOpen; render(); return; }
   if(a==="cal-nav"){ const n=Number(t.dataset.d); if(!n){ S.calYm=todayIso().slice(0,7); S.calDay=null; } else { const [y,m]=(S.calYm||todayIso().slice(0,7)).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+n,1)); S.calYm=isoOf(d).slice(0,7); S.calDay=null; } render(); return; }
@@ -1443,6 +1521,8 @@ document.addEventListener("change", ev => {
   if(id==="f_staff_q") return; // ช่องค้นหาบุคลากร จัดการเองใน spOpen/spPick
   if(id==="cal_kind"){ S.calKind=ev.target.value; render(); return; }
   if(id==="cal_group"){ S.calGroup=ev.target.value; render(); return; }
+  if(id==="wc_group"){ S.wcGroup=ev.target.value; render(); return; }
+  if(id==="wc_d_txt"){ const v=document.getElementById("wc_d")?.value; if(v){ S.wcDay=v; render(); } return; }
   if((S.view==="record" || (!S.isHR && S.reqOpen)) && /^f_/.test(id)){
     readDraft();
     if(["f_start_txt","f_end_txt","f_half","f_kind","f_staff","f_emerg"].includes(id)){ S.draft.daysOverride=""; const fd=document.getElementById("f_days"); if(fd) fd.value=""; }
@@ -1475,6 +1555,7 @@ document.addEventListener("input", ev => {
   if(id==="q"){ S.q=ev.target.value; resetPages(); render(); }
   else if(id==="sq"){ S.sq=ev.target.value; resetPages(); render(); }
   else if(id==="aq"){ S.aq=ev.target.value; resetPages(); render(); }
+  else if(id==="wc_q"){ S.wcQ=ev.target.value; render(); }
   else if(id==="lg_user"){ S.lgUser=ev.target.value; }
   else if(PK[id]){ SP.idx=0; spOpen(ev.target.value, id); }
   else if(id==="h_n"){ S.hn=ev.target.value; }

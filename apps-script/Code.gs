@@ -430,7 +430,7 @@ function saveStaff(token, st) {
   var name = String(st.name || '').trim();
   if (!name) throw new Error('กรอกชื่อ-สกุล');
   var ptype = typeCode_(st.ptype);
-  var role = st.role === 'HR' ? 'HR' : 'บุคลากร';
+  var role = roleOf_(st.role);
   var cid = digits_(st.cid);
   if (cid && !validCid_(cid)) throw new Error('เลขบัตรประชาชนไม่ถูกต้อง ตรวจสอบอีกครั้ง');
   withLock_(function () {
@@ -846,12 +846,23 @@ function buildData_(s) {
   });
   var holidays = rowsOf_(SH.HOLIDAYS).map(function (x) { return { d: isoCell_(x[0]), n: String(x[1] || '') }; })
     .filter(function (h) { return h.d; });
-  if (!isHR) {
+  var isOfficer = !isHR && me.role === ROLE_OFFICER;
+  if (isOfficer) {
+    // เช็ควันทำงาน: เห็นวันลาของทุกคน แต่ไม่ส่งเหตุผล เลขที่ใบลา และผู้บันทึกของคนอื่น
+    // และไม่ส่งใบลาที่ไม่อนุมัติหรือยกเลิกแล้ว (วันนั้นถือว่ามาทำงาน)
+    leaves = leaves.filter(function (l) { return l.staffId === me.id || (!l.cancelled && l.status !== 'rejected'); })
+      .map(function (l) {
+        if (l.staffId === me.id) return l;
+        return { id: l.id, staffId: l.staffId, kind: l.kind, emergency: l.emergency, start: l.start, end: l.end, half: l.half,
+          days: l.days, fy: l.fy, status: l.status, cancelled: false, cx: '', note: '', docNo: '' };
+      });
+    carry = carry.filter(function (c) { return c.staffId === me.id; });
+  } else if (!isHR) {
     staff = [me];
     leaves = leaves.filter(function (l) { return l.staffId === me.id; });
     carry = carry.filter(function (c) { return c.staffId === me.id; });
   }
-  return { me: pub(me), isHR: isHR, staff: staff.map(pub), leaves: leaves, carry: carry,
+  return { me: pub(me), isHR: isHR, isOfficer: isOfficer, staff: staff.map(pub), leaves: leaves, carry: carry,
     config: { types: types, holidays: holidays, startFY: Number(getSetting_('startFY')) || 2570, staffLocked: staffLocked_() } };
 }
 
@@ -892,7 +903,7 @@ function staffRows_() {
     var x = v[i];
     if (!String(x[1]).trim()) continue;
     out.push({ row: i + 1, id: String(x[0]), name: String(x[1]).trim(), position: String(x[2] || ''), level: String(x[3] || ''),
-      group: String(x[4] || ''), section: String(x[5] || ''), ptype: typeCode_(x[6]), role: String(x[7]).trim().toUpperCase() === 'HR' ? 'HR' : 'บุคลากร',
+      group: String(x[4] || ''), section: String(x[5] || ''), ptype: typeCode_(x[6]), role: roleOf_(x[7]),
       pendingCid: digits_(x[8]), salt: String(x[9] || ''), hash: String(x[10] || ''),
       mustChange: x[11] === true || String(x[11]).toUpperCase() === 'TRUE', lastLogin: x[12] instanceof Date ? x[12].toISOString() : String(x[12] || '') });
   }
@@ -906,8 +917,16 @@ function findStaff_(id, rows) {
 function appendStaff_(st, salt, hash) {
   var sh = sheet_(SH.STAFF), id = 's' + Utilities.getUuid().slice(0, 8);
   sh.appendRow([id, st.name, st.position || '', st.level || '', st.group || '', st.section || '',
-    typeCode_(st.ptype), st.role === 'HR' ? 'HR' : 'บุคลากร', '', salt, hash, true, '']);
+    typeCode_(st.ptype), roleOf_(st.role), '', salt, hash, true, '']);
   return id;
+}
+// บทบาท: HR = จัดการทั้งระบบ · อำนวยการ = เช็ควันทำงานของบุคลากรทุกคน (ดูอย่างเดียว) · บุคลากร = เฉพาะของตนเอง
+var ROLE_OFFICER = 'อำนวยการ';
+function roleOf_(v) {
+  var t = String(v == null ? '' : v).trim();
+  if (t.toUpperCase() === 'HR') return 'HR';
+  if (t === ROLE_OFFICER || t === 'เฉพาะอำนวยการ') return ROLE_OFFICER;
+  return 'บุคลากร';
 }
 function setStaffCell_(row, col, val) { sheet_(SH.STAFF).getRange(row, col).setValue(val); }
 function hashPending_() {
