@@ -361,6 +361,14 @@
       ok('month summary lists days', /วันทำการ/.test($('#app').innerText) && /มาทำงาน \(วัน\)/.test($('#app').innerText));
       await setv('#wc_q', 'บานเย็น', 'input');
       ok('search filters month table', document.querySelectorAll('#app tbody tr').length === 1);
+      await setv('#wc_q', '', 'input');
+      await click('[data-act="wc-mode"][data-m="grid"]');
+      const gr = [...document.querySelectorAll('.wc-grid tbody tr')].find(tr => tr.innerText.includes('บานเย็น'));
+      const cells = gr ? [...gr.querySelectorAll('td.wc-d')] : [];
+      ok('grid: one cell per day of month', cells.length === 28, cells.length);
+      ok('grid: sick code on 2 Feb, weekend shaded', cells[1] && cells[1].innerText.trim() === 'ป' && cells[5].classList.contains('wc-h') && !cells[5].innerText.trim(), cells[1] && cells[1].innerText);
+      await click('[data-act="wc-goday"][data-d="2027-02-03"]');
+      ok('grid: click day opens daily view', $('#wc_d_txt').value === '03/02/2570', $('#wc_d_txt').value);
       await click('[data-act="tab"][data-v="mine"]');
       ok('officer can open own leave page', /การลาของฉัน/.test($('#app').innerText));
     } catch (e) { log.push('CRASH ' + e.stack); }

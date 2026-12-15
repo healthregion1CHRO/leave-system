@@ -212,6 +212,28 @@ tr.cancelled td.strike{text-decoration:line-through;color:var(--muted)}
 .seg button[aria-pressed="true"].on{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .pill.wc-in{background:var(--ok-soft);color:var(--ok)} .pill.wc-pend{background:var(--pend-soft);color:var(--pend)}
 tr.wc-off td{background:var(--surface-2)}
+.wc-legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:.84rem;color:var(--muted);margin:4px 0 10px}
+.wc-legend span{display:inline-flex;align-items:center;gap:5px}
+.wc-grid-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);max-height:75vh}
+table.wc-grid{border-collapse:separate;border-spacing:0;font-size:.8rem;width:max-content;min-width:100%}
+.wc-grid th,.wc-grid td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:center;height:34px;white-space:nowrap}
+.wc-grid thead th{position:sticky;top:0;z-index:2;background:var(--surface-2);font-weight:600;padding:3px 0}
+.wc-grid thead th small{display:block;font-weight:400;color:var(--muted);font-size:.7rem}
+.wc-grid .wc-name{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;padding:2px 10px;min-width:190px;max-width:230px;white-space:normal;line-height:1.25}
+.wc-grid thead .wc-name{z-index:3;background:var(--surface-2)}
+.wc-grid .wc-name small{color:var(--muted);font-size:.72rem}
+.wc-grid .wc-d{width:28px;min-width:28px}
+.wc-grid .wc-tot{padding:0 4px;width:58px;min-width:58px;max-width:58px;box-sizing:border-box;font-variant-numeric:tabular-nums;position:sticky;z-index:1;background:var(--surface)}
+.wc-grid thead .wc-tot{z-index:3;background:var(--surface-2)}
+.wc-grid .wc-tot.t1{right:116px;border-left:2px solid var(--line)} .wc-grid .wc-tot.t2{right:58px} .wc-grid .wc-tot.t3{right:0}
+.wc-grid th.wc-h,.wc-grid td.wc-h{background:repeating-linear-gradient(135deg,var(--surface-2) 0 4px,transparent 4px 8px)}
+.wc-grid th.wc-today{background:var(--accent-soft);color:var(--accent)}
+.wc-grid th button{all:unset;cursor:pointer;display:block;width:100%}
+.wc-c{display:inline-grid;place-items:center;width:24px;height:22px;border-radius:6px;font-weight:600;font-size:.76rem}
+.wc-c.in{color:var(--ok)} .wc-c.k-sick{background:var(--sick-soft);color:var(--sick)} .wc-c.k-per{background:var(--per-soft);color:var(--per)}
+.wc-c.k-vac{background:var(--vac-soft);color:var(--vac)} .wc-c.pend{outline:1.5px dashed var(--pend);outline-offset:-1px;background:transparent}
+.wc-c.half{background-image:linear-gradient(135deg,transparent 50%,var(--surface) 50%)}
+@media print{.wc-grid-wrap{max-height:none;overflow:visible}}
 .rv-stack{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .rv-lbl{font-size:.76rem;color:var(--muted)}
 .rj-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
@@ -1275,6 +1297,29 @@ function wcMonthHtml(people){
   ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td><td class="num"><b>${fmtN(r.work)}</b></td>${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
   </tbody></table></div>`;
 }
+// ตารางประจำเดือน: แถว = บุคลากร · คอลัมน์ = วันที่ · ช่อง = สถานะวันนั้น
+const WC_CODE = {sick:"ป", personal:"ก", vacation:"พ"};
+function wcGridHtml(people){
+  const ym=S.wcYm||(S.wcDay||todayIso()).slice(0,7), [y,m]=ym.split("-").map(Number), dim=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const today=todayIso(), hol=new Map((S.config.holidays||[]).map(h=>[h.d,h.n])), DOW=["อา","จ","อ","พ","พฤ","ศ","ส"];
+  const days=[]; for(let d=1; d<=dim; d++){ const iso=`${ym}-${String(d).padStart(2,"0")}`, wd=parseD(iso).getUTCDay(); days.push({d, iso, wd, work:isWorkDay(iso), h:hol.get(iso)}); }
+  const nWork=days.filter(x=>x.work).length;
+  const head=days.map(x=>`<th class="wc-d ${x.work?"":"wc-h"} ${x.iso===today?"wc-today":""}" title="${thDate(x.iso)}${x.h?" · "+esc(x.h):!x.work?" · เสาร์-อาทิตย์":""}">${x.work?`<button type="button" data-act="wc-goday" data-d="${x.iso}" title="ดูรายวัน ${thDate(x.iso)}">${x.d}<small>${DOW[x.wd]}</small></button>`:`${x.d}<small>${DOW[x.wd]}</small>`}</th>`).join("");
+  const body=people.map(p=>{ let lv=0, pd=0;
+    const cells=days.map(x=>{
+      if(!x.work) return `<td class="wc-d wc-h"></td>`;
+      const r=leaveOn(p, x.iso);
+      if(!r) return `<td class="wc-d"><span class="wc-c in" title="มาทำงาน">✓</span></td>`;
+      const half=!!halfTxt(r.l), v=half?0.5:1, K=KINDS[r.l.kind]||{cls:"",label:"ลา"};
+      if(r.pending) pd+=v; else lv+=v;
+      const tip=`${K.label}${half?" ("+halfTxt(r.l)+")":""}${r.pending?" · รอพิจารณา":""}`;
+      return `<td class="wc-d"><span class="wc-c ${K.cls} ${half?"half":""} ${r.pending?"pend":""}" title="${tip}">${WC_CODE[r.l.kind]||"ล"}${half?"½":""}</span></td>`;
+    }).join("");
+    return `<tr><th class="wc-name" scope="row">${esc(p.name)}<br><small>${esc(groupOf(p)||"-")}</small></th>${cells}
+      <td class="wc-tot t1">${lv?`<b>${fmtN(lv)}</b>`:`<span class="muted">-</span>`}</td><td class="wc-tot t2"><b>${fmtN(nWork-lv)}</b></td><td class="wc-tot t3">${pd?`<span class="pill wc-pend">${fmtN(pd)}</span>`:`<span class="muted">-</span>`}</td></tr>`; }).join("");
+  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-h" style="background:repeating-linear-gradient(135deg,var(--surface-2) 0 4px,transparent 4px 8px);border:1px solid var(--line)"></span>เสาร์-อาทิตย์/วันหยุด</span><span class="spacer"></span><span>วันทำการ <b>${nWork}</b> วัน · กดเลขวันที่เพื่อดูรายวัน</span></div>
+  ${people.length?`<div class="wc-grid-wrap"><table class="wc-grid"><thead><tr><th class="wc-name">ชื่อ-สกุล</th>${head}<th class="wc-tot t1">ลา<small>(วัน)</small></th><th class="wc-tot t2">มาทำงาน<small>(วัน)</small></th><th class="wc-tot t3">รอ<small>พิจารณา</small></th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
+}
 function viewWorkcheck(){
   const mode=S.wcMode||"day", people=wcPeople();
   const groups=[...new Set(staffList().map(groupOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"th"));
@@ -1283,11 +1328,11 @@ function viewWorkcheck(){
     ? `<button class="ghost small" data-act="wc-nav" data-d="-1" aria-label="วันทำการก่อนหน้า">‹</button><div style="flex:0 1 200px">${dateField("wc_d", S.wcDay||todayIso(), {label:"วันที่เช็ค"})}</div><button class="ghost small" data-act="wc-nav" data-d="1" aria-label="วันทำการถัดไป">›</button><button class="ghost small" data-act="wc-nav" data-d="0">วันนี้</button>`
     : `<button class="ghost small" data-act="wc-mnav" data-d="-1" aria-label="เดือนก่อน">‹</button><h3 class="lc-title">${TH_MONTHS_FULL[m-1]} ${y+543}</h3><button class="ghost small" data-act="wc-mnav" data-d="1" aria-label="เดือนถัดไป">›</button><button class="ghost small" data-act="wc-mnav" data-d="0">เดือนนี้</button>`;
   return `<div class="row"><h2 style="margin:0">เช็ควันทำงานของบุคลากร</h2><span class="spacer"></span>
-    <div class="seg" role="group" aria-label="มุมมอง"><button type="button" class="small ${mode==="day"?"on":""}" data-act="wc-mode" data-m="day" aria-pressed="${mode==="day"}">รายวัน</button><button type="button" class="small ${mode==="month"?"on":""}" data-act="wc-mode" data-m="month" aria-pressed="${mode==="month"}">สรุปรายเดือน</button></div></div>
+    <div class="seg" role="group" aria-label="มุมมอง"><button type="button" class="small ${mode==="day"?"on":""}" data-act="wc-mode" data-m="day" aria-pressed="${mode==="day"}">รายวัน</button><button type="button" class="small ${mode==="grid"?"on":""}" data-act="wc-mode" data-m="grid" aria-pressed="${mode==="grid"}">ตารางประจำเดือน</button><button type="button" class="small ${mode==="month"?"on":""}" data-act="wc-mode" data-m="month" aria-pressed="${mode==="month"}">สรุปรายเดือน</button></div></div>
   <div class="lc-bar">${nav}<span class="spacer"></span>
     <label class="lc-f">กลุ่มงาน <select id="wc_group"><option value="">ทุกกลุ่มงาน</option>${groups.map(g=>`<option ${S.wcGroup===g?"selected":""}>${esc(g)}</option>`).join("")}</select></label>
     <input id="wc_q" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน" value="${esc(S.wcQ||"")}" style="flex:0 1 220px"></div>
-  ${mode==="day"?wcDayHtml(people):wcMonthHtml(people)}
+  ${mode==="day"?wcDayHtml(people):mode==="grid"?wcGridHtml(people):wcMonthHtml(people)}
   <p class="muted" style="font-size:.85rem">ข้อมูลจากใบลาในระบบ: ลาที่อนุมัติแล้ว = ไม่มาทำงาน · ใบลารอพิจารณาแสดงแยกไว้ ยังไม่นับ · ใบลาที่ไม่อนุมัติหรือยกเลิกแล้ว ถือว่ามาทำงาน · การไปราชการหรือขาดงานไม่ได้บันทึกในระบบนี้</p>`;
 }
 
@@ -1392,7 +1437,8 @@ document.addEventListener("click", async ev => {
   if(a==="reset-close"){ S.resetFor=null; render(); return; }
   if(a==="preview"){ S.previewAs=id; render(); window.scrollTo(0,0); return; }
   if(a==="preview-close"){ S.previewAs=null; render(); return; }
-  if(a==="wc-mode"){ S.wcMode=t.dataset.m; if(S.wcMode==="month") S.wcYm=(S.wcDay||todayIso()).slice(0,7); render(); return; }
+  if(a==="wc-mode"){ S.wcMode=t.dataset.m; if(S.wcMode!=="day") S.wcYm=(S.wcDay||todayIso()).slice(0,7); render(); return; }
+  if(a==="wc-goday"){ S.wcDay=t.dataset.d; S.wcMode="day"; render(); window.scrollTo(0,0); return; }
   if(a==="wc-show"){ S.wcShow=t.dataset.k; render(); return; }
   if(a==="wc-nav"){ const n=Number(t.dataset.d); S.wcDay = n ? shiftWorkDay(S.wcDay||todayIso(), n) : todayIso(); render(); return; }
   if(a==="wc-mnav"){ const n=Number(t.dataset.d); if(!n) S.wcYm=todayIso().slice(0,7); else { const [y,m]=(S.wcYm||todayIso().slice(0,7)).split("-").map(Number); S.wcYm=isoOf(new Date(Date.UTC(y,m-1+n,1))).slice(0,7); } render(); return; }
