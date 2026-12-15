@@ -346,7 +346,7 @@
       await login('นางอำนวย ตรวจงาน', OF_CID);
       if ($('#pwForm')) await click('[data-act="pw-close"]');
       const tabs = [...document.querySelectorAll('#tabs [data-act="tab"]')].map(b => b.dataset.v);
-      ok('officer tabs = workcheck + mine', JSON.stringify(tabs) === '["workcheck","mine"]', JSON.stringify(tabs));
+      ok('officer tabs = workcheck + staff + mine', JSON.stringify(tabs) === '["workcheck","staff","mine"]', JSON.stringify(tabs));
       ok('officer header label', /เจ้าหน้าที่อำนวยการ/.test($('#userbox').innerText));
       await setv('#wc_d_txt', '02/02/2570'); await wait(120);
       const rowOf = n => [...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n));
@@ -389,6 +389,18 @@
       ok('day: tick all writes every unchecked person', att().filter(r => r[2] === '2026-12-01').length >= 3 && /มาทำงาน \(ติ๊กแล้ว\)/.test(text()), att().length);
       await click('[data-act="wc-untick-all"]'); await wait(150);
       ok('day: untick all clears the day', !att().some(r => r[2] === '2026-12-01'));
+      // อำนวยการ: เมนูรายชื่อบุคลากร เพิ่ม/ลบได้
+      await click('[data-act="tab"][data-v="staff"]');
+      ok('officer staff tab: no edit on HR row', /จัดการโดย HR/.test($('#app').innerText) && !!$('[data-act="new-staff"]'));
+      await click('[data-act="new-staff"]');
+      ok('officer staff form: role fixed', !$('#s_role') && /ตั้งบทบาทได้เฉพาะ HR/.test($('#staffForm').outerHTML));
+      await setv('#s_name', 'นายทดลอง เพิ่มใหม่', 'input'); await setv('#s_cid', cid('320050012121'), 'input');
+      $('#staffForm').requestSubmit(); await wait(250);
+      ok('officer adds staff', staffRow('นายทดลอง เพิ่มใหม่') && staffRow('นายทดลอง เพิ่มใหม่')[7] === 'บุคลากร');
+      const nid = staffRow('นายทดลอง เพิ่มใหม่')[0];
+      await click(`[data-act="ask-del-staff"][data-id="${nid}"]`);
+      await click('#confirmDel'); await wait(250);
+      ok('officer deletes staff', !staffRow('นายทดลอง เพิ่มใหม่'));
       await click('[data-act="tab"][data-v="mine"]');
       ok('officer can open own leave page', /การลาของฉัน/.test($('#app').innerText));
     } catch (e) { log.push('CRASH ' + e.stack); }

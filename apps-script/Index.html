@@ -495,6 +495,9 @@ const ICON = {
   eye:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   user:'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
 };
+// อำนวยการจัดการได้เฉพาะบุคลากรทั่วไป (และแก้ไขข้อมูลตัวเองได้) · HR จัดการได้ทุกคน
+const canEditStaff = p => S.isHR || (S.isOfficer && p && (p.role==="บุคลากร" || p.id===S.me?.id));
+const canDelStaff = p => S.isHR ? p.id!==S.me?.id : S.isOfficer && p && p.role==="บุคลากร";
 const actBtns = (id, withView) => `<div class="acts">${withView?`<button class="view" data-act="person" data-id="${esc(id)}" title="ดูการลา">${ICON.eye}<span>ดู</span></button>`:""}<button class="edit" data-act="edit-staff" data-id="${esc(id)}" title="แก้ไขข้อมูลบุคลากร">${ICON.edit}<span>แก้ไข</span></button><button class="del" data-act="ask-del-staff" data-id="${esc(id)}" title="ลบบุคลากร">${ICON.trash}<span>ลบ</span></button></div>`;
 const PAGE_SIZES = [10,20,30,40,50,60];
 function paginate(list, key, unit="คน"){
@@ -1007,8 +1010,8 @@ function viewStaff(){
   const rows = pg.items.map((p,i)=>`<tr><td class="no">${pg.start+i+1}</td><td><div class="name-cell"><span class="av" aria-hidden="true">${esc(initial(p.name))}</span><span class="nm"><b>${esc(p.name)}</b><small>${esc(posLine(p))}${orgLine(p)?" · "+esc(orgLine(p)):""}</small></span></div></td>
     <td>${esc(typeCfg(p).label)}</td>
     <td>${roleStatus(p)}</td>
-    <td class="num">${(p.leaves||[]).length}</td>
-    <td>${actBtns(p._id, true)}</td></tr>`).join("");
+    <td class="num">${p.leaveCount ?? (p.leaves||[]).length}</td>
+    <td>${S.isHR ? actBtns(p._id, true) : `<div class="acts">${canEditStaff(p)?`<button class="edit" data-act="edit-staff" data-id="${esc(p._id)}" title="แก้ไขข้อมูลบุคลากร">${ICON.edit}<span>แก้ไข</span></button>`:""}${canDelStaff(p)?`<button class="del" data-act="ask-del-staff" data-id="${esc(p._id)}" title="ลบบุคลากร">${ICON.trash}<span>ลบ</span></button>`:""}${!canEditStaff(p)?`<small class="muted">จัดการโดย HR</small>`:""}</div>`}</td></tr>`).join("");
   return `<div class="row"><div><h2>รายชื่อบุคลากร</h2><span class="muted">ทั้งหมด ${all.length} คน · บุคลากรเข้าระบบด้วยชื่อ-นามสกุลและเลขบัตรประชาชน และเห็นเฉพาะการลาของตนเอง</span></div>
     <span class="spacer"></span><button class="primary icon-btn" data-act="new-staff">${ICON.plus}เพิ่มบุคลากร</button></div>
   <div class="toolbar"><input id="sq" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน งาน" value="${esc(S.sq||"")}">
@@ -1037,17 +1040,17 @@ function staffModal(){
         ? `<select id="s_section"><option value="">— เลือกงาน —</option>${subs.map(x=>`<option value="${esc(x)}" ${e.section===x?"selected":""}>${esc(x)}${base.includes(x)?"":" (ข้อมูลเดิม)"}</option>`).join("")}</select>`
         : `<select id="s_section" disabled><option value="">${e.group?"กลุ่มงานนี้ไม่มีงานย่อย":"เลือกกลุ่มงานก่อน"}</option></select>`}</label>
       <label class="field"><span>ประเภทบุคลากร</span><select id="s_type">${typeOpts}</select></label>
-      <label class="field"><span>บทบาทในระบบ</span><select id="s_role"><option value="บุคลากร" ${e.role!=="HR"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงานของบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select></label>
+      <label class="field"><span>บทบาทในระบบ${!S.isHR?" (ตั้งบทบาทได้เฉพาะ HR)":""}</span>${!S.isHR?`<input value="${e.id?esc(e.role=="HR"?"เจ้าหน้าที่ HR":e.role==="อำนวยการ"?"เฉพาะอำนวยการ":"บุคลากร"):"บุคลากร"}" disabled>`:`<select id="s_role"><option value="บุคลากร" ${e.role!=="HR"&&e.role!=="อำนวยการ"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงาน + เพิ่ม/ลบบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select>`}</label>
       <label class="field"><span>เลขบัตรประชาชน 13 หลัก ${e.id?"(เว้นว่าง = ใช้รหัสผ่านเดิม)":"*"}</span><input id="s_cid" inputmode="numeric" autocomplete="off" maxlength="17" value="${esc(e.cid||"")}" placeholder="${e.id?"กรอกเมื่อต้องการรีเซ็ตรหัสผ่าน":"ใช้เป็นรหัสผ่านเริ่มต้น"}"></label>
       <div class="field wide"><div class="notice">ผู้ใช้งาน = ชื่อ-นามสกุลตามที่บันทึก · รหัสผ่านเริ่มต้น = เลขบัตรประชาชน ระบบเก็บเลขบัตรแบบเข้ารหัส ไม่เก็บตัวเลขจริง</div></div>
     </div></div>
-    <div class="m-foot">${e.id?`<button type="button" class="ghost icon-btn" style="color:var(--danger);margin-right:auto" data-act="ask-del-staff" data-id="${esc(e.id)}">${ICON.trash}ลบบุคลากรนี้</button>`:""}
+    <div class="m-foot">${e.id&&canDelStaff(S.staff.get(e.id))?`<button type="button" class="ghost icon-btn" style="color:var(--danger);margin-right:auto" data-act="ask-del-staff" data-id="${esc(e.id)}">${ICON.trash}ลบบุคลากรนี้</button>`:""}
       <button type="button" class="ghost" data-act="cancel-staff">ยกเลิก</button><button type="submit" class="primary">${e.id?"บันทึกการแก้ไข":"เพิ่มบุคลากร"}</button></div>
   </form></div>`;
 }
 function deleteModal(){
   const id = S.delStaff; const p = id && S.staff.get(id); if(!p) return "";
-  const n = allLeaves(p).length;
+  const n = p.leaveCount ?? allLeaves(p).length;
   return `<div class="overlay" data-act="overlay"><div class="modal sm" role="alertdialog" aria-modal="true" aria-labelledby="dTitle">
     <div class="m-head danger"><span class="badge">${ICON.trash}</span><h3 id="dTitle">ลบบุคลากร</h3></div>
     <div class="m-body"><p style="margin:0">ต้องการลบ <b>${esc(p.name)}</b> ออกจากระบบใช่ไหม</p>
@@ -1058,6 +1061,7 @@ function deleteModal(){
 
 function roleStatus(p){
   const r = p.role==="HR" ? `<span class="pill" style="background:var(--vac-soft);color:var(--vac)">HR</span>` : p.role==="อำนวยการ" ? `<span class="pill" style="background:var(--accent-soft);color:var(--accent)">อำนวยการ</span>` : "";
+  if(p.hasPassword===undefined) return `<span class="row" style="gap:6px;display:inline-flex">${r||`<span class="muted">บุคลากร</span>`}</span>`;
   const st = !p.hasPassword ? `<span class="pill warn">ยังไม่มีรหัสผ่าน</span>` : p.mustChange ? `<span class="pill k-per">ใช้เลขบัตรเป็นรหัส</span>` : `<span class="pill" style="background:var(--accent-soft);color:var(--accent-strong)">ตั้งรหัสผ่านเองแล้ว</span>`;
   return `<span class="row" style="gap:6px;display:inline-flex">${r}${st}</span>`;
 }
@@ -1427,21 +1431,21 @@ function render(){
   }
   document.getElementById("fyWrap").hidden=false; ub.hidden=false;
   ub.innerHTML = `<span class="who"><b>${esc(S.me?.name||"")}</b><small>${S.isHR?"เจ้าหน้าที่ HR":S.isOfficer?"เจ้าหน้าที่อำนวยการ":"บุคลากร"}</small></span><button class="hb" data-act="pw-open">เปลี่ยนรหัสผ่าน</button><button class="hb" data-act="logout">ออกจากระบบ</button>`;
-  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · ติ๊กเช็ควันทำงานของบุคลากรทุกคน" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
+  document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · ติ๊กเช็ควันทำงาน และเพิ่ม/แก้ไข/ลบบุคลากร" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
   if(S.isHR){
     $tabs.hidden=false; $tabs.innerHTML = tabsHtml();
     $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, workcheck:viewWorkcheck, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
   } else if(S.isOfficer){
     // บทบาทอำนวยการ: เช็ควันทำงาน (ดูอย่างเดียว) + การลาของตนเอง
-    if(S.view!=="mine") S.view="workcheck";
-    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k?`aria-current="page"`:""}>${l}</button>`).join("");
-    $app.innerHTML = S.view==="mine" ? viewMine() : viewWorkcheck();
+    if(S.view!=="mine" && S.view!=="staff") S.view="workcheck";
+    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k?`aria-current="page"`:""}>${l}</button>`).join("");
+    $app.innerHTML = S.view==="mine" ? viewMine() : S.view==="staff" ? viewStaff() : viewWorkcheck();
   } else {
     $tabs.hidden=true; $app.innerHTML = viewMine();
   }
   const $m = document.getElementById("modal");
   if(document.getElementById("s_name")) captureStaffForm();
-  const mh = S.pwModal ? pwModalHtml() : !S.isHR ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
+  const mh = S.pwModal ? pwModalHtml() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
   if(S._mh !== mh){ $m.innerHTML = mh; S._mh = mh; }
   document.body.style.overflow = mh ? "hidden" : "";
   if(aid){ const el=document.getElementById(aid); if(el){ el.focus(); try{ if(sel!=null) el.setSelectionRange(sel,sel); }catch(e){} } }

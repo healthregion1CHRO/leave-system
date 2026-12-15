@@ -425,8 +425,15 @@ function rebind_(token, s, salt) {
 }
 
 // ---------------------------------------------------------------- API: HR
+// HR = จัดการบุคลากรได้ทุกคน · อำนวยการ = เพิ่ม/แก้ไข/ลบบุคลากรทั่วไปได้ แต่ตั้งบทบาทไม่ได้
+// และแตะบัญชี HR หรืออำนวยการคนอื่นไม่ได้ (กันการยกสิทธิ์ตัวเองหรือรีเซ็ตรหัสของผู้ดูแล)
+function requireStaffAdmin_(token) {
+  var u = requireUser_(token);
+  if (!u.isHR && u.me.role !== ROLE_OFFICER) throw new Error('เฉพาะเจ้าหน้าที่ HR หรืออำนวยการเท่านั้น');
+  return u;
+}
 function saveStaff(token, st) {
-  var s = requireHR_(token);
+  var u = requireStaffAdmin_(token), s = u.s;
   st = st || {};
   var name = String(st.name || '').trim();
   if (!name) throw new Error('กรอกชื่อ-สกุล');
@@ -440,7 +447,11 @@ function saveStaff(token, st) {
     if (dup.length) throw new Error('มีชื่อ "' + name + '" อยู่ในระบบแล้ว ชื่อผู้ใช้ต้องไม่ซ้ำกัน');
     if (st.id) {
       var r = findStaff_(st.id, rows);
-      if (r.id === s.id && role !== 'HR') throw new Error('เปลี่ยนบทบาทของตัวเองออกจาก HR ไม่ได้');
+      if (!u.isHR) {
+        if (r.role !== 'บุคลากร' && r.id !== s.id) throw new Error('แก้ไขบัญชี HR หรืออำนวยการได้เฉพาะเจ้าหน้าที่ HR');
+        role = r.role; // อำนวยการเปลี่ยนบทบาทไม่ได้
+      }
+      if (r.id === s.id && u.isHR && role !== 'HR') throw new Error('เปลี่ยนบทบาทของตัวเองออกจาก HR ไม่ได้');
       var sh = sheet_(SH.STAFF);
       sh.getRange(r.row, 2, 1, 7).setValues([[name, st.position || '', st.level || '', st.group || '', st.section || '', ptype, role]]);
       if (cid) {
@@ -451,6 +462,7 @@ function saveStaff(token, st) {
       if (r.name !== name) renameInSheet_(SH.LEAVES, 2, 3, r.id, name), renameInSheet_(SH.PENDING, 2, 3, r.id, name), renameInSheet_(SH.CARRY, 1, 2, r.id, name);
     } else {
       if (!cid) throw new Error('กรอกเลขบัตรประชาชนเพื่อใช้เป็นรหัสผ่านเริ่มต้น');
+      if (!u.isHR) role = 'บุคลากร';
       var salt2 = Utilities.getUuid();
       var nid = appendStaff_({ name: name, position: st.position, level: st.level, group: st.group, section: st.section, ptype: ptype, role: role }, salt2, hash_(salt2, cid));
       // บุคลากรใหม่ไม่มีวันลาพักผ่อนสะสมจากปีก่อน: บันทึกยอดยกมา 0 ไม่ให้ระบบคำนวณย้อนไปถึงปีเริ่มต้น
@@ -462,8 +474,9 @@ function saveStaff(token, st) {
 }
 
 function deleteStaff(token, id) {
-  var s = requireHR_(token);
+  var u = requireStaffAdmin_(token), s = u.s;
   if (id === s.id) throw new Error('ลบบัญชีของตัวเองไม่ได้');
+  if (!u.isHR && findStaff_(id).role !== 'บุคลากร') throw new Error('ลบบัญชี HR หรืออำนวยการได้เฉพาะเจ้าหน้าที่ HR');
   withLock_(function () {
     deleteWhere_(SH.LEAVES, 2, id);
     deleteWhere_(SH.PENDING, 2, id);
@@ -864,6 +877,7 @@ function buildData_(s) {
   var isHR = me.role === 'HR';
   var pub = function (r) {
     var o = { id: r.id, name: r.name, position: r.position, level: r.level, group: r.group, section: r.section, ptype: r.ptype, role: r.role };
+    if (r.leaveCount !== undefined) o.leaveCount = r.leaveCount;
     if (isHR) { o.hasPassword = !!r.hash; o.mustChange = r.mustChange; o.lastLogin = r.lastLogin; }
     return o;
   };
@@ -890,6 +904,8 @@ function buildData_(s) {
     .filter(function (h) { return h.d; });
   var isOfficer = !isHR && me.role === ROLE_OFFICER;
   if (isOfficer) {
+    var lc = {}; leaves.forEach(function (l) { lc[l.staffId] = (lc[l.staffId] || 0) + 1; });
+    staff.forEach(function (r) { r.leaveCount = lc[r.id] || 0; });
     // เช็ควันทำงาน: เห็นวันลาของทุกคน แต่ไม่ส่งเหตุผล เลขที่ใบลา และผู้บันทึกของคนอื่น
     // และไม่ส่งใบลาที่ไม่อนุมัติหรือยกเลิกแล้ว (วันนั้นถือว่ามาทำงาน)
     leaves = leaves.filter(function (l) { return l.staffId === me.id || (!l.cancelled && l.status !== 'rejected'); })

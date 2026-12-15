@@ -451,7 +451,23 @@ window.runServerTests = function () {
     ok('officer cannot reviewLeave', throws(() => B.reviewLeave(OT, lid, 'rejected', 'x'), /HR/));
     ok('officer cannot cancelLeave', throws(() => B.cancelLeave(OT, lid, 'x'), /HR/));
     ok('officer cannot deleteLeave', throws(() => B.deleteLeave(OT, lid), /HR/));
-    ok('officer cannot saveStaff', throws(() => B.saveStaff(OT, { id: off.id, name: off.name, role: 'HR' }), /HR/));
+    // อำนวยการจัดการบุคลากรทั่วไปได้ แต่ตั้งบทบาท/แตะบัญชี HR ไม่ได้
+    let sd = B.saveStaff(OT, { id: off.id, name: off.name, group: off.group, ptype: 'gov', role: 'HR' }).data;
+    ok('officer cannot promote self', sd.staff.find(x => x.id === off.id).role === 'อำนวยการ' && sd.isOfficer);
+    const nc = cid('320050066666');
+    sd = B.saveStaff(OT, { name: 'นายใหม่ เพิ่มโดยอำนวยการ', group: 'กลุ่มงานอำนวยการ', ptype: 'gov', role: 'HR', cid: nc }).data;
+    const nw = sd.staff.find(x => x.name.includes('เพิ่มโดยอำนวยการ'));
+    ok('officer adds staff (role forced บุคลากร)', nw && nw.role === 'บุคลากร' && !!B.login('นายใหม่ เพิ่มโดยอำนวยการ', nc).token);
+    sd = B.saveStaff(OT, { id: nw.id, name: nw.name, position: 'นักจัดการงานทั่วไป', group: nw.group, ptype: 'gov', role: 'อำนวยการ' }).data;
+    ok('officer edits staff, role unchanged', sd.staff.find(x => x.id === nw.id).position === 'นักจัดการงานทั่วไป' && sd.staff.find(x => x.id === nw.id).role === 'บุคลากร');
+    const hrId = sd.staff.find(x => x.role === 'HR').id;
+    ok('officer cannot edit HR', throws(() => B.saveStaff(OT, { id: hrId, name: 'นายทดสอบ ผู้ดูแล', cid: cid('320050055555') }), /HR/));
+    ok('officer cannot delete HR', throws(() => B.deleteStaff(OT, hrId), /HR/));
+    ok('officer cannot delete self', throws(() => B.deleteStaff(OT, off.id), /ตัวเอง/));
+    ok('officer gets leaveCount incl. rejected', sd.staff.find(x => x.id === a.id).leaveCount === 3, sd.staff.find(x => x.id === a.id));
+    sd = B.deleteStaff(OT, nw.id).data;
+    ok('officer deletes staff', !sd.staff.some(x => x.id === nw.id));
+    ok('plain staff cannot saveStaff', throws(() => B.saveStaff(B.login('นายเอ ทดสอบ', ac).token, { name: 'x y', cid: cid('320050044441') }), /อำนวยการ/));
     ok('officer cannot exportSheet', throws(() => B.exportSheet(OT, 'x', [['a']]), /HR/));
     // ติ๊กมาทำงาน
     const at = () => (o.ss.getSheetByName('เช็ควันทำงาน') ? o.ss.getSheetByName('เช็ควันทำงาน')._s.rows.slice(1) : []);
