@@ -157,6 +157,7 @@
       window.open = () => (pw = { closed: false, h: '', document: { open() {}, write(x) { pw.h += x; }, close() {} }, close() { pw.closed = true; } });
       const shown = () => pw && !pw.closed && /<iframe src="blob:/.test(pw.h) ? (pw.h.match(/download="([^"]+)"/) || [])[1] : null;
       ok('summary toolbar says แสดง .pdf', $('[data-act="pdf"]').textContent === 'แสดง .pdf');
+      ok('แสดง .pdf button is orange', getComputedStyle($('[data-act="pdf"]')).backgroundImage.includes('rgb(226, 112, 15)'), getComputedStyle($('[data-act="pdf"]')).backgroundImage);
       await click('[data-act="pdf"]'); await wait(300);
       ok('แสดง .pdf: opens tab with PDF + download name, no dialog', shown() === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf` && !$('#xTitle'), pw && pw.h.slice(0, 200));
       // .pdf รายบุคคล (แถวในหน้าสรุป)
@@ -168,14 +169,14 @@
       ok('per-person PDF shown in tab with name', shown() === `บัญชีสรุปวันลา ${pName} ปีงบ ${$('#fySel').value}.pdf`, pw && pw.h.slice(0, 200));
       m.fetchHook.fn = () => ({ code: 500, body: '' });
       await click(document.querySelector(`[data-act="person-pdf"][data-id="${pdfRow.dataset.id}"]`)); await wait(300);
-      ok('PDF error closes the blank tab', pw.closed === true);
+      ok('PDF error stays open and shows the reason', pw.closed === false && /สร้าง PDF ไม่สำเร็จ/.test(pw.h) && /HTTP 500/.test(pw.h), pw.h.slice(-300));
       m.fetchHook.fn = () => ({ code: 200, body: '%PDF-1.4' });
       window.open = () => null; dl = null; HTMLAnchorElement.prototype.click = function () { if (this.download) dl = this.download; else oc.call(this); };
       await click(document.querySelector(`[data-act="person-pdf"][data-id="${pdfRow.dataset.id}"]`)); await wait(300);
       HTMLAnchorElement.prototype.click = oc; window.open = ow;
       ok('popup blocked → falls back to download', dl === `บัญชีสรุปวันลา ${pName} ปีงบ ${$('#fySel').value}.pdf`, dl);
       const ppr = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows;
-      ok('per-person sheet: title, name, balance + leave tables', ppr[0][0] === 'บัญชีสรุปวันลาของบุคคล' && ppr[3][1] === pName && ppr.some(r => r[0] === 'ลาพักผ่อน') && ppr.some(r => r[0] === 'ลำดับ') && ppr.some(r => /ลงชื่อ.*ผู้จัดทำ/.test(r[0]) && /ลงชื่อ.*ผู้รายงาน/.test(r[3])));
+      ok('per-person sheet: title, name, balance + leave tables', ppr[0][0] === 'บัญชีสรุปวันลาของบุคคล' && ppr[3][1] === pName && ppr.some(r => r[0] === 'ลาพักผ่อน') && ppr.some(r => r[0] === 'ลำดับ') && ppr.some(r => /ลงชื่อ.*ผู้จัดทำ/.test(r[3])) && !ppr.some(r => r.some(c => /ผู้รายงาน/.test(c))) && !ppr.some(r => r.includes('เลขที่')));
       ok('pdf export sheet created with new name', !!m.ss.getSheetByName(`บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}`));
       await click(`[data-act="person"][data-id="${bRow[0]}"]`);
       ok('person view shows balances', /คงเหลือ/.test(text()));
