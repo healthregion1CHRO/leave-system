@@ -60,22 +60,43 @@ header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;pa
 .fy{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:4px 4px 4px 12px}
 .fy label{font-size:.78rem;color:var(--band-muted);letter-spacing:.03em}
 .fy select{background:rgba(255,255,255,.95);color:#0f2a2e;border:0;font-weight:600;border-radius:9px;padding:6px 10px}
-nav.tabs{display:flex;gap:6px;overflow-x:auto;padding-block:4px 12px;scrollbar-width:none}
+/* เมนูหลัก: แถบด้านซ้าย (จอกว้าง) · แถบเลื่อนแนวนอนใต้หัว (จอแคบ) */
+header.top .wrap{max-width:1440px}
+.shell{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:grid;grid-template-columns:256px minmax(0,1fr);gap:28px;align-items:start}
+.shell:has(> aside > nav[hidden]){grid-template-columns:minmax(0,1fr);max-width:1180px}
+.shell:has(> aside > nav[hidden]) > aside{display:none}
+aside.side{position:sticky;top:calc(env(safe-area-inset-top,0px) + 92px);margin-top:24px;max-height:calc(100vh - 116px);overflow:auto;
+  border-radius:18px;padding:10px;color:var(--band-ink);box-shadow:var(--shadow);
+  background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 0) 0 0/18px 18px,linear-gradient(160deg,var(--band),var(--band-2))}
+.side-title{display:flex;align-items:center;gap:8px;padding:8px 12px 12px;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.12);
+  font-size:.78rem;font-weight:600;letter-spacing:.08em;color:var(--band-muted)}
+.side-title span{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(54,208,166,.25)}
+nav.tabs{display:flex;flex-direction:column;gap:4px;scrollbar-width:none}
 nav.tabs::-webkit-scrollbar{display:none}
-nav.tabs button{flex:0 0 auto;background:transparent;border:1px solid transparent;color:var(--band-muted);border-radius:999px;padding:7px 16px;font-weight:500;transition:background .15s,color .15s}
-nav.tabs button:hover{color:var(--band-ink);background:rgba(255,255,255,.08);border-color:transparent}
-nav.tabs button[aria-current="page"]{background:var(--band-ink);color:var(--band);font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.15)}
-/* จอคอมพิวเตอร์ (กว้าง ≥ 1024px): เมนูทั้งหมดอยู่แถบด้านซ้าย · จอเล็ก/มือถือ: เมนูแนวนอนใต้หัวเหมือนเดิม */
-@media (min-width:1024px){
-  body:has(#tabs:not([hidden])){--side:240px;padding-left:var(--side)}
-  body:has(#tabs:not([hidden])) #navWrap{display:block;position:fixed;left:0;top:0;bottom:0;width:var(--side);max-width:none;margin:0;padding:18px 12px;overflow-y:auto;color:var(--band-ink);
-    background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 0) 0 0/18px 18px,linear-gradient(180deg,var(--band),var(--band-2));box-shadow:6px 0 24px rgba(8,38,42,.18)}
-  body:has(#tabs:not([hidden])) #navWrap::before{content:"เมนู";display:block;padding:4px 14px 10px;font-size:.78rem;letter-spacing:.08em;color:var(--band-muted)}
-  body:has(#tabs:not([hidden])) nav.tabs{flex-direction:column;gap:4px;overflow:visible;padding:0}
-  body:has(#tabs:not([hidden])) nav.tabs button{display:flex;align-items:center;width:100%;text-align:left;border-radius:12px;padding:10px 14px;white-space:normal;line-height:1.35}
-  body:has(#tabs:not([hidden])) nav.tabs .tab-badge{margin-left:auto}
+nav.tabs button{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:1px solid transparent;
+  color:var(--band-ink);border-radius:14px;padding:8px 12px 8px 8px;font-size:1rem;font-weight:500;line-height:1.3;transition:background .15s,color .15s,transform .15s}
+nav.tabs .tab-lbl{flex:1 1 auto;min-width:0}
+nav.tabs .tab-ic{flex:0 0 auto;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.09);color:#9fe8d3;transition:background .15s,color .15s}
+nav.tabs .tab-ic svg{width:20px;height:20px}
+nav.tabs button:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.06);transform:translateX(2px)}
+nav.tabs button:hover .tab-ic{background:rgba(255,255,255,.16);color:#fff}
+nav.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav.tabs button[aria-current="page"]{background:#fff;color:#0b3a3f;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.22);transform:none}
+nav.tabs button[aria-current="page"] .tab-ic{background:linear-gradient(135deg,#0f9c7d,#36d0a6);color:#fff;box-shadow:0 4px 10px rgba(15,156,125,.35)}
+nav.tabs button[aria-current="page"]::before{content:"";position:absolute;left:-10px;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--accent)}
+@media print{.shell{display:block;max-width:none}aside.side{display:none}}
+@media (max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr);gap:0}
+  aside.side{position:static;margin-top:12px;max-height:none;overflow:visible;padding:6px}
+  nav.tabs{flex-direction:row;overflow-x:auto}
+  nav.tabs button{flex:0 0 auto;width:auto;border-radius:999px;padding:5px 14px 5px 5px;gap:8px;font-size:.95rem}
+  nav.tabs button:hover{transform:none}
+  nav.tabs .tab-ic{width:30px;height:30px;border-radius:999px}
+  nav.tabs .tab-ic svg{width:17px;height:17px}
+  nav.tabs button[aria-current="page"]::before{display:none}
+  .side-title{display:none}
 }
-@media print{body:has(#tabs:not([hidden])){padding-left:0}#navWrap{display:none}}
 
 /* controls */
 select,input,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0;transition:border-color .15s,box-shadow .15s}
@@ -411,11 +432,13 @@ button.del-strong{background:var(--danger);color:#fff;border-color:var(--danger)
     </div>
     <div class="userbox" id="userbox" hidden></div>
   </div>
-  <div class="wrap" id="navWrap"><nav class="tabs" id="tabs" aria-label="เมนู" hidden></nav></div>
 </header>
-<div class="wrap"><main id="app">
+<div class="shell">
+  <aside class="side"><div class="side-title" aria-hidden="true"><span></span>เมนูหลัก</div><nav class="tabs" id="tabs" aria-label="เมนูหลัก" hidden></nav></aside>
+  <main id="app">
   <div class="panel empty"><h3>ระบบวันลาบุคลากร</h3><p>กำลังเปิดระบบ</p></div>
-</main></div>
+  </main>
+</div>
 <div id="modal"></div>
 <div class="toast" id="toast" hidden></div>
 
@@ -676,7 +699,24 @@ function tabsHtml(){
   const t = [["workcheck","เช็ควันทำงาน"],["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
   // ตัวเลขบนเมนู: รอพิจารณา = ใบลา · ยกเลิกวันลา = คำขอยกเลิกที่รอพิจารณา
   const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length, staff:sreqPending().length};
-  return t.map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k||(S.view==="person"&&k==="summary")?'aria-current="page"':""}>${l}${cnt[k]?`<span class="tab-badge" aria-label="${cnt[k]} รายการ">${cnt[k]}</span>`:""}</button>`).join("");
+  return t.map(([k,l])=>tabBtn(k, l, S.view===k||(S.view==="person"&&k==="summary"), cnt[k], `${cnt[k]} รายการ`)).join("");
+}
+// ไอคอนเมนูหลัก (เส้น 24×24)
+const TAB_ICON = {
+  workcheck:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/>',
+  summary:'<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
+  pending:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  record:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',
+  staff:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.7.8 2.9 2.6 3.5 5.2"/>',
+  cancel:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M10 13.5l4 4M14 13.5l-4 4"/>',
+  accounts:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
+  settings:'<path d="M4 6h10M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  mine:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+};
+function tabBtn(k, label, current, n, nLabel){
+  const ic = TAB_ICON[k] ? `<span class="tab-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TAB_ICON[k]}</svg></span>` : "";
+  return `<button data-act="tab" data-v="${k}" ${current?'aria-current="page"':""}>${ic}<span class="tab-lbl">${label}</span>${n?`<span class="tab-badge" aria-label="${nLabel}">${n}</span>`:""}</button>`;
 }
 function usageCell(b, kind){
   const pct = b.quota>0 ? Math.min(100, b.used/b.quota*100) : (b.used>0?100:0);
@@ -1584,7 +1624,7 @@ function render(){
   } else if(S.isOfficer){
     // บทบาทอำนวยการ: เช็ควันทำงาน (ดูอย่างเดียว) + การลาของตนเอง
     if(S.view!=="mine" && S.view!=="staff") S.view="workcheck";
-    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>{ const c=k==="staff"?sreqPending().filter(r=>r.byId===S.me?.id).length:0; return `<button data-act="tab" data-v="${k}" ${S.view===k?`aria-current="page"`:""}>${l}${c?`<span class="tab-badge" aria-label="คำขอรอ HR ${c} รายการ">${c}</span>`:""}</button>`; }).join("");
+    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>{ const c=k==="staff"?sreqPending().filter(r=>r.byId===S.me?.id).length:0; return tabBtn(k, l, S.view===k, c, `คำขอรอ HR ${c} รายการ`); }).join("");
     $app.innerHTML = S.view==="mine" ? viewMine() : S.view==="staff" ? viewStaff() : viewWorkcheck();
   } else {
     $tabs.hidden=true; $app.innerHTML = viewMine();
