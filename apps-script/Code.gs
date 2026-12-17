@@ -992,8 +992,10 @@ function exportPersonPdf(token, file, rows, fmt) {
     at('labels').forEach(function (r) { sh.getRange(r, 1).setFontWeight('bold'); sh.getRange(r, 2, 1, W - 1).merge(); });
     at('sections').forEach(function (r) { sh.getRange(r, 1, 1, W).merge().setFontWeight('bold'); });
     at('notes').forEach(function (r) { sh.getRange(r, 1, 1, W).merge(); });
-    // ช่องลงชื่อ 2 ช่องเคียงกัน: ซ้าย A–C (ผู้จัดทำ) · ขวา D–G (ผู้รายงาน) — ข้อความอยู่คอลัมน์ A และ D
+    // ช่องลงชื่อ: ซ้าย A–C · ขวา D–G (หน้าเว็บใส่ผู้จัดทำไว้ฝั่งขวา คอลัมน์ D)
     at('signs').forEach(function (r) { sh.getRange(r, 1, 1, 3).merge().setHorizontalAlignment('center'); sh.getRange(r, 4, 1, W - 3).merge().setHorizontalAlignment('center'); });
+    // wideLast: แถวที่รวมเซลล์ F–G (ตารางที่มี 6 คอลัมน์ เช่น รายการลา) — ทำก่อนตีเส้นกรอบ
+    at('wideLast').forEach(function (r) { sh.getRange(r, W - 1, 1, 2).merge(); });
     (fmt.boxes || []).forEach(function (b) {
       var a = Number(b && b[0]), z = Number(b && b[1]);
       if (!(a >= 1 && z >= a && z <= n)) return;

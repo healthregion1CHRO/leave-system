@@ -1114,7 +1114,7 @@ function exportModal(){
 }
 // บัญชีสรุปวันลาของบุคคล (PDF รายคน): แถวข้อมูล 7 คอลัมน์ + เลขแถวที่ต้องจัดรูปแบบ (ฝั่งเซิร์ฟเวอร์จัดหน้าในชีต)
 function personPdfData(p, fy){
-  const R=[], f={titles:[],labels:[],sections:[],notes:[],signs:[],totals:[],boxes:[]};
+  const R=[], f={titles:[],labels:[],sections:[],notes:[],signs:[],totals:[],boxes:[],wideLast:[]};
   const add=(row,k)=>{ R.push(row); if(k) f[k].push(R.length); return R.length; };
   const num = v => v==null || !isFinite(v) ? "–" : Math.round(v*10)/10;
   const b = balances(p, fy), [s,e] = fyRange(fy);
@@ -1133,27 +1133,28 @@ function personPdfData(p, fy){
   if(b.personal.emergency) add([`* ลากิจส่วนตัวกรณีฉุกเฉิน ${b.personal.emergency} ครั้ง`],"notes");
   add([]);
   add([`รายการลา ปีงบประมาณ ${fy}`],"sections");
-  const h2 = add(["ลำดับ","ประเภทการลา","ตั้งแต่","ถึง","วันทำการ","หมายเหตุ","เลขที่"]);
+  // ตารางรายการลามี 6 คอลัมน์: หมายเหตุ กินพื้นที่คอลัมน์ F–G (wideLast = แถวที่ให้ฝั่งเซิร์ฟเวอร์รวมเซลล์ F–G)
+  const h2 = add(["ลำดับ","ประเภทการลา","ตั้งแต่","ถึง","วันทำการ","หมายเหตุ",""],"wideLast");
   const ls = (p.leaves||[]).filter(l=>l.fy===fy).sort((a,b)=>a.start.localeCompare(b.start));
   ls.forEach((l,i)=>add([i+1, (KINDS[l.kind]?.label||l.kind||"")+(l.emergency?" (ฉุกเฉิน)":""),
-    thDate(l.start)+(l.half&&l.half!=="full"?(l.half==="am"?" (ครึ่งเช้า)":" (ครึ่งบ่าย)"):""), thDate(l.end), num(Number(l.days||0)), l.note||"", l.docNo||""]));
-  if(!ls.length) add(["–","ไม่มีรายการลาที่อนุมัติ","","","","",""]);
-  add(["","รวม","","",num(ls.reduce((t,l)=>t+Number(l.days||0),0)),"",""],"totals");
+    thDate(l.start)+(l.half&&l.half!=="full"?(l.half==="am"?" (ครึ่งเช้า)":" (ครึ่งบ่าย)"):""), thDate(l.end), num(Number(l.days||0)), l.note||"", ""],"wideLast"));
+  if(!ls.length) add(["–","ไม่มีรายการลาที่อนุมัติ","","","","",""],"wideLast");
+  f.wideLast.push(add(["","รวม","","",num(ls.reduce((t,l)=>t+Number(l.days||0),0)),"",""],"totals"));
   f.boxes.push([h2, R.length]);
   add([]);
   add([`ข้อมูล ณ วันที่ ${thDate(todayIso())} · นับเฉพาะวันลาที่อนุมัติแล้วและไม่ได้ยกเลิก`],"notes");
   add([]); add([]);
-  // ช่องลงชื่อ 2 ช่องเคียงกัน: ผู้จัดทำ (คอลัมน์ A) · ผู้รายงาน (คอลัมน์ D)
-  const sign = (l, r) => add([l,"","",r,"","",""],"signs");
-  sign("ลงชื่อ ............................ ผู้จัดทำ", "ลงชื่อ ............................ ผู้รายงาน");
-  sign("(............................)", "(............................)");
-  sign("ตำแหน่ง ............................", "ตำแหน่ง ............................");
+  // ช่องลงชื่อผู้จัดทำ ชิดขวา (คอลัมน์ D–G)
+  const sign = r => add(["","","",r,"","",""],"signs");
+  sign("ลงชื่อ ............................ ผู้จัดทำ");
+  sign("(............................)");
+  sign("ตำแหน่ง ............................");
   return {rows:R, fmt:f};
 }
 async function downloadPersonPdf(id, w){
-  const p = S.staff.get(id); if(!p){ w&&w.close(); return; }
+  const p = S.staff.get(id); if(!p){ pdfFail(w, "ไม่พบข้อมูลบุคลากรคนนี้ กรุณารีเฟรชหน้าระบบแล้วลองใหม่"); return; }
   const {rows, fmt} = personPdfData(p, S.fy);
-  try{ const r = await call("exportPersonPdf", `บัญชีสรุปวันลา ${p.name} ปีงบ ${S.fy}`, rows, fmt); showPdf(w, r.b64, r.file); }catch(e){ w&&w.close(); }
+  try{ const r = await call("exportPersonPdf", `บัญชีสรุปวันลา ${p.name} ปีงบ ${S.fy}`, rows, fmt); showPdf(w, r.b64, r.file); }catch(e){ pdfFail(w, e); }
 }
 const pdfUrl = b64 => { const bin = atob(b64), u8 = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i); return URL.createObjectURL(new Blob([u8], {type:"application/pdf"})); };
 function saveB64(b64, file){
@@ -1167,6 +1168,19 @@ function pdfWin(){
   try{ w && w.document.write(`<meta charset="utf-8"><title>กำลังสร้าง PDF…</title><p style="font:16px sans-serif;padding:24px">กำลังสร้าง PDF…</p>`); }catch(e){}
   return w;
 }
+// สร้าง PDF ไม่สำเร็จ: แสดงสาเหตุค้างไว้ในแท็บ PDF แทนการปิดแท็บ (ข้อความแจ้งเตือนที่หน้าระบบหายเร็ว อ่านไม่ทัน)
+function pdfFail(w, err){
+  if(!w || w.closed) return;
+  const msg = String((err && err.message) || err || "ไม่ทราบสาเหตุ").replace(/^Error:\s*/,"").replace(/^.*SESSION:\s*/,"");
+  try{ const d = w.document; d.open(); d.write(`<!doctype html><meta charset="utf-8"><title>สร้าง PDF ไม่สำเร็จ</title>
+<div style="font:16px sans-serif;max-width:640px;margin:48px auto;padding:24px;border:1px solid #f1c0c0;border-radius:12px;background:#fff5f5;color:#333">
+<h2 style="margin:0 0 12px;color:#c0392b;font-size:20px">สร้าง PDF ไม่สำเร็จ</h2>
+<p style="margin:0 0 8px">สาเหตุ:</p>
+<pre id="pdfErr" style="white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid #eee;border-radius:8px;padding:12px;font:14px monospace;margin:0 0 16px">${esc(msg)}</pre>
+<p style="margin:0 0 16px;color:#666;font-size:14px">แคปหน้าจอนี้ส่งให้ผู้ดูแลระบบได้ แล้วปิดแท็บนี้เพื่อกลับไปหน้าระบบ</p>
+<button onclick="window.close()" style="font:15px sans-serif;padding:8px 18px;border:0;border-radius:8px;background:#0f9c7d;color:#fff;cursor:pointer">ปิดแท็บนี้</button></div>`); d.close(); }
+  catch(e){ try{ w.close(); }catch(_){} }
+}
 // แสดง PDF ในแท็บนั้น พร้อมปุ่มดาวน์โหลด (ชื่อไฟล์ถูกต้อง) · ถ้าเปิดแท็บไม่ได้ (ถูกบล็อก) ดาวน์โหลดแทน
 function showPdf(w, b64, file){
   if(!w || w.closed){ saveB64(b64, file); toast(`ดาวน์โหลดแล้ว: ${file}`); return; }
@@ -1175,9 +1189,9 @@ function showPdf(w, b64, file){
 <header><span>${esc(file)}</span><a href="${url}" download="${esc(file)}">ดาวน์โหลด</a></header><iframe src="${url}" title="${esc(file)}"></iframe>`); d.close();
 }
 async function downloadPdf(w){
-  const x = S.exported; if(!x){ w&&w.close(); return; }
+  const x = S.exported; if(!x){ pdfFail(w, "ไม่พบชีตที่ส่งออก กรุณากดส่งออกใหม่อีกครั้ง"); return; }
   try{ const r = await call("exportPdf", x.sheet); if(!x.dialog) S.exported=null;
-    if(w) showPdf(w, r.b64, r.file); else { saveB64(r.b64, r.file); toast(`ดาวน์โหลดแล้ว: ${r.file}`); } }catch(e){ w&&w.close(); }
+    if(w) showPdf(w, r.b64, r.file); else { saveB64(r.b64, r.file); toast(`ดาวน์โหลดแล้ว: ${r.file}`); } }catch(e){ pdfFail(w, e); }
 }
 
 function roleStatus(p){
@@ -1666,7 +1680,7 @@ document.addEventListener("click", async ev => {
   }
   else if(a==="del-hol"){ try{ await call("deleteHoliday", t.dataset.d); toast("ลบวันหยุดแล้ว"); }catch(e){} }
   else if(a==="csv"){ exportCsv(); }
-  else if(a==="pdf"){ const w=pdfWin(); if(await exportCsv(false)) downloadPdf(w); else w&&w.close(); }
+  else if(a==="pdf"){ const w=pdfWin(); if(await exportCsv(false)) downloadPdf(w); else pdfFail(w, "ส่งออกข้อมูลไม่สำเร็จ ดูรายละเอียดในข้อความแจ้งเตือนที่หน้าระบบ"); }
   else if(a==="close-export"){ S.exported=null; render(); }
   else if(a==="export-pdf"){ downloadPdf(); }
   else if(a==="person-pdf"){ downloadPersonPdf(id, pdfWin()); }
