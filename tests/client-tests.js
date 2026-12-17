@@ -175,7 +175,7 @@
       HTMLAnchorElement.prototype.click = oc; window.open = ow;
       ok('popup blocked → falls back to download', dl === `บัญชีสรุปวันลา ${pName} ปีงบ ${$('#fySel').value}.pdf`, dl);
       const ppr = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows;
-      ok('per-person sheet: title, name, balance + leave tables', ppr[0][0] === 'บัญชีสรุปวันลาของบุคคล' && ppr[3][1] === pName && ppr.some(r => r[0] === 'ลาพักผ่อน') && ppr.some(r => r[0] === 'ลำดับ') && ppr.some(r => /ลงชื่อ/.test(r[2])));
+      ok('per-person sheet: title, name, balance + leave tables', ppr[0][0] === 'บัญชีสรุปวันลาของบุคคล' && ppr[3][1] === pName && ppr.some(r => r[0] === 'ลาพักผ่อน') && ppr.some(r => r[0] === 'ลำดับ') && ppr.some(r => /ลงชื่อ.*ผู้จัดทำ/.test(r[0]) && /ลงชื่อ.*ผู้รายงาน/.test(r[3])));
       ok('pdf export sheet created with new name', !!m.ss.getSheetByName(`บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}`));
       await click(`[data-act="person"][data-id="${bRow[0]}"]`);
       ok('person view shows balances', /คงเหลือ/.test(text()));

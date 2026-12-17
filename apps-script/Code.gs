@@ -992,7 +992,8 @@ function exportPersonPdf(token, file, rows, fmt) {
     at('labels').forEach(function (r) { sh.getRange(r, 1).setFontWeight('bold'); sh.getRange(r, 2, 1, W - 1).merge(); });
     at('sections').forEach(function (r) { sh.getRange(r, 1, 1, W).merge().setFontWeight('bold'); });
     at('notes').forEach(function (r) { sh.getRange(r, 1, 1, W).merge(); });
-    at('signs').forEach(function (r) { sh.getRange(r, 3, 1, W - 2).merge().setHorizontalAlignment('center'); }); // ข้อความอยู่คอลัมน์ C
+    // ช่องลงชื่อ 2 ช่องเคียงกัน: ซ้าย A–C (ผู้จัดทำ) · ขวา D–G (ผู้รายงาน) — ข้อความอยู่คอลัมน์ A และ D
+    at('signs').forEach(function (r) { sh.getRange(r, 1, 1, 3).merge().setHorizontalAlignment('center'); sh.getRange(r, 4, 1, W - 3).merge().setHorizontalAlignment('center'); });
     (fmt.boxes || []).forEach(function (b) {
       var a = Number(b && b[0]), z = Number(b && b[1]);
       if (!(a >= 1 && z >= a && z <= n)) return;
