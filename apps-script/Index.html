@@ -824,13 +824,13 @@ function viewSummary(){
       <td>${usageCell(b.personal,"personal")}</td>
       <td>${usageCell(b.vacation,"vacation")}</td>
       <td class="num">${b.sick.count+b.personal.count+b.vacation.count}</td>
-      <td>${flags.join(" ")}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="small pdf-btn" data-act="person-pdf" data-id="${esc(p._id)}" title="ดาวน์โหลดบัญชีสรุปวันลาของ ${esc(p.name)} (.pdf)">.pdf</button>${actBtns(p._id, false)}</div></td></tr>`;
+      <td>${flags.join(" ")}</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="small pdf-btn" data-act="person-pdf" data-id="${esc(p._id)}" title="แสดงบัญชีสรุปวันลาของ ${esc(p.name)} (.pdf)">.pdf</button>${actBtns(p._id, false)}</div></td></tr>`;
   }).join("");
   const groups = [...ORG.map(o=>o.g), ...distinct(all.map(groupOf)).filter(g=>!ORG.some(o=>o.g===g))];
   const typeOpts = [["all","ทุกประเภท"],...Object.entries(S.config.types).map(([k,v])=>[k,v.label])].map(([k,l])=>`<option value="${esc(k)}" ${S.filterType===k?"selected":""}>${esc(l)}</option>`).join("");
   return `
   <div class="row"><div><h2>สรุปการลารายบุคคล ปีงบประมาณ ${S.fy}</h2><span class="muted">${thDate(fyRange(S.fy)[0])} – ${thDate(fyRange(S.fy)[1])} · หน่วยเป็นวันทำการ (ใช้ / สิทธิ์)</span></div>
-  <span class="spacer"></span><button data-act="csv">ส่งออกเป็นชีต</button><button data-act="pdf">ดาวน์โหลด .pdf</button><button class="primary" data-act="tab" data-v="record">+ บันทึกการลา</button></div>
+  <span class="spacer"></span><button data-act="csv">ส่งออกเป็นชีต</button><button data-act="pdf">แสดง .pdf</button><button class="primary" data-act="tab" data-v="record">+ บันทึกการลา</button></div>
   <div class="row">
     <input id="q" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน งาน" value="${esc(S.q)}" style="flex:1 1 240px">
     <select id="ftype">${typeOpts}</select>
@@ -916,7 +916,7 @@ function viewPerson(){
   return `<div><button class="ghost small" data-act="tab" data-v="summary">← กลับไปหน้าสรุป</button></div>
   <div class="person-head"><div><h2>${esc(p.name)}</h2><span class="muted">${esc(posLine(p))}${orgLine(p)?" · "+esc(orgLine(p)):""} · ${esc(typeCfg(p).label)}</span></div>
   <span class="spacer"></span>${roleStatus(p)}
-  <button data-act="person-pdf" data-id="${esc(S.personId)}" title="บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}">ดาวน์โหลด .pdf</button><button class="icon-btn" data-act="edit-staff" data-id="${esc(S.personId)}">${ICON.edit}แก้ไขข้อมูล</button><button class="icon-btn danger" data-act="ask-del-staff" data-id="${esc(S.personId)}">${ICON.trash}ลบ</button><button class="primary" data-act="record-for" data-id="${esc(S.personId)}">+ บันทึกการลา</button></div>
+  <button data-act="person-pdf" data-id="${esc(S.personId)}" title="บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}">แสดง .pdf</button><button class="icon-btn" data-act="edit-staff" data-id="${esc(S.personId)}">${ICON.edit}แก้ไขข้อมูล</button><button class="icon-btn danger" data-act="ask-del-staff" data-id="${esc(S.personId)}">${ICON.trash}ลบ</button><button class="primary" data-act="record-for" data-id="${esc(S.personId)}">+ บันทึกการลา</button></div>
   ${balanceCards(pp, S.fy)}
   <div class="panel" style="display:flex;flex-direction:column;gap:12px"><div><h3>วันลาสะสมยกมา ปีงบ ${S.fy}</h3><span class="muted" style="font-size:.86rem">ยอดที่กรอกจะบวกเพิ่มจากสิทธิ์ประจำปี เว้นว่างไว้ = ลาป่วย/ลากิจไม่มียอดยกมา ส่วนลาพักผ่อนคำนวณอัตโนมัติจากปีก่อน</span></div>
     <div class="carry-grid">
@@ -1145,23 +1145,34 @@ function personPdfData(p, fy){
   add(["","","ตำแหน่ง ..................................."],"signs");
   return {rows:R, fmt:f};
 }
-async function downloadPersonPdf(id){
-  const p = S.staff.get(id); if(!p) return;
+async function downloadPersonPdf(id, w){
+  const p = S.staff.get(id); if(!p){ w&&w.close(); return; }
   const {rows, fmt} = personPdfData(p, S.fy);
-  try{ const r = await call("exportPersonPdf", `บัญชีสรุปวันลา ${p.name} ปีงบ ${S.fy}`, rows, fmt); saveB64(r.b64, r.file, "application/pdf");
-    toast(`ดาวน์โหลดแล้ว: ${r.file}`); }catch(e){}
+  try{ const r = await call("exportPersonPdf", `บัญชีสรุปวันลา ${p.name} ปีงบ ${S.fy}`, rows, fmt); showPdf(w, r.b64, r.file); }catch(e){ w&&w.close(); }
 }
-function saveB64(b64, file, type){
-  const bin = atob(b64), u8 = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([u8], {type}));
+const pdfUrl = b64 => { const bin = atob(b64), u8 = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i); return URL.createObjectURL(new Blob([u8], {type:"application/pdf"})); };
+function saveB64(b64, file){
+  const url = pdfUrl(b64);
   const a = document.createElement("a"); a.href=url; a.download=file; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 60000);
 }
-async function downloadPdf(){
-  const x = S.exported; if(!x) return;
+// แสดง .pdf: เปิดแท็บใหม่ทันทีตอนกด (กันเบราว์เซอร์บล็อกป๊อปอัป) แล้วค่อยใส่ PDF เมื่อสร้างเสร็จ
+function pdfWin(){
+  const w = window.open("", "_blank");
+  try{ w && w.document.write(`<meta charset="utf-8"><title>กำลังสร้าง PDF…</title><p style="font:16px sans-serif;padding:24px">กำลังสร้าง PDF…</p>`); }catch(e){}
+  return w;
+}
+// แสดง PDF ในแท็บนั้น พร้อมปุ่มดาวน์โหลด (ชื่อไฟล์ถูกต้อง) · ถ้าเปิดแท็บไม่ได้ (ถูกบล็อก) ดาวน์โหลดแทน
+function showPdf(w, b64, file){
+  if(!w || w.closed){ saveB64(b64, file); toast(`ดาวน์โหลดแล้ว: ${file}`); return; }
+  const url = pdfUrl(b64), d = w.document;
+  d.open(); d.write(`<!doctype html><meta charset="utf-8"><title>${esc(file)}</title><style>html,body{margin:0;height:100%;font:15px sans-serif}header{display:flex;gap:12px;align-items:center;height:44px;padding:0 16px;background:#0f9c7d;color:#fff;box-sizing:border-box}header a{margin-left:auto;color:#0f9c7d;background:#fff;border-radius:8px;padding:6px 14px;font-weight:600;text-decoration:none}iframe{display:block;border:0;width:100%;height:calc(100% - 44px)}</style>
+<header><span>${esc(file)}</span><a href="${url}" download="${esc(file)}">ดาวน์โหลด</a></header><iframe src="${url}" title="${esc(file)}"></iframe>`); d.close();
+}
+async function downloadPdf(w){
+  const x = S.exported; if(!x){ w&&w.close(); return; }
   try{ const r = await call("exportPdf", x.sheet); if(!x.dialog) S.exported=null;
-    saveB64(r.b64, r.file, "application/pdf");
-    toast(`ดาวน์โหลดแล้ว: ${r.file}`); }catch(e){}
+    if(w) showPdf(w, r.b64, r.file); else { saveB64(r.b64, r.file); toast(`ดาวน์โหลดแล้ว: ${r.file}`); } }catch(e){ w&&w.close(); }
 }
 
 function roleStatus(p){
@@ -1650,10 +1661,10 @@ document.addEventListener("click", async ev => {
   }
   else if(a==="del-hol"){ try{ await call("deleteHoliday", t.dataset.d); toast("ลบวันหยุดแล้ว"); }catch(e){} }
   else if(a==="csv"){ exportCsv(); }
-  else if(a==="pdf"){ if(await exportCsv(false)) downloadPdf(); }
+  else if(a==="pdf"){ const w=pdfWin(); if(await exportCsv(false)) downloadPdf(w); else w&&w.close(); }
   else if(a==="close-export"){ S.exported=null; render(); }
   else if(a==="export-pdf"){ downloadPdf(); }
-  else if(a==="person-pdf"){ downloadPersonPdf(id); }
+  else if(a==="person-pdf"){ downloadPersonPdf(id, pdfWin()); }
 });
 document.addEventListener("focusin", ev => { if(PK[ev.target.id] && !SP.quiet){ SP.idx=0; ev.target.select(); spOpen("", ev.target.id); } });
 document.addEventListener("focusout", ev => {
@@ -1854,7 +1865,7 @@ document.addEventListener("submit", async ev => {
 
 // ชื่อชีตและไฟล์ PDF: บัญชีสรุปวันลาของบุคคล ปีงบ 2570
 const exportTitle = () => `บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}`;
-// dialog=false: ใช้กับปุ่ม ดาวน์โหลด .pdf (สร้างชีตแล้วดาวน์โหลดทันที ไม่เปิดกล่อง)
+// dialog=false: ใช้กับปุ่ม แสดง .pdf (สร้างชีตแล้วเปิด PDF ทันที ไม่เปิดกล่อง)
 async function exportCsv(dialog = true){
   const K=[["sick","ลาป่วย"],["personal","ลากิจ"],["vacation","ลาพักผ่อน"]];
   const rows=[["ปีงบประมาณ","ชื่อ-สกุล","ตำแหน่ง","ระดับ","กลุ่มงาน","งาน","ประเภท",
