@@ -1626,7 +1626,7 @@ const lockedBtn = (label, cls="small ghost") => `<button type="button" class="${
 function mineHtml(p){
   const lk = staffLocked();
   return `<div class="person-head"><div><h2>การลาของฉัน</h2><span class="muted">${esc(p.name)} · ${esc(posLine(p))}${orgLine(p)?" · "+esc(orgLine(p)):""} · ${esc(typeCfg(p).label)}</span></div>
-    <span class="spacer"></span>${lk?`<span class="lock-note">${LOCK_TIP}</span>${lockedBtn("+ ยื่นใบลา","primary")}`:S.reqOpen?"":`<button class="primary" data-act="req-open">+ ยื่นใบลา</button>`}</div>
+    <span class="spacer"></span><button class="pdf-btn" data-act="person-pdf" data-id="${esc(p._id||p.id)}" title="บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}">แสดง .pdf</button>${lk?`<span class="lock-note">${LOCK_TIP}</span>${lockedBtn("+ ยื่นใบลา","primary")}`:S.reqOpen?"":`<button class="primary" data-act="req-open">+ ยื่นใบลา</button>`}</div>
   ${S.reqOpen&&!lk?requestFormHtml(p):""}
   <span class="muted">ปีงบประมาณ ${S.fy} (${thDate(fyRange(S.fy)[0])} – ${thDate(fyRange(S.fy)[1])}) · หน่วยเป็นวันทำการ</span>
   ${balanceCards(p, S.fy)}

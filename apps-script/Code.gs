@@ -1029,8 +1029,13 @@ function pdfB64_(ss, sh, portrait) {
 // ความกว้างคอลัมน์รวม ≈ 679 px = ความกว้างพิมพ์ได้ของ A4 แนวตั้ง (ขอบ 0.6 นิ้ว) จึงพิมพ์ออกมาเป็น 16 pt จริง ไม่ถูกย่อ
 var PERSON_PDF_SHEET = 'บัญชีสรุปวันลารายบุคคล';
 function exportPersonPdf(token, file, rows, fmt) {
-  requireHR_(token);
+  var u = requireUser_(token);
   if (!rows || !rows.length || rows.length > 500) throw new Error('ไม่มีข้อมูลให้ส่งออก');
+  // บุคลากรทั่วไป/อำนวยการ: สร้างได้เฉพาะบัญชีของตนเอง (ทุกแถว ชื่อ-สกุล ต้องเป็นชื่อตนเอง)
+  if (!u.isHR) {
+    var names = rows.filter(function (r) { return r && String(r[0]) === 'ชื่อ-สกุล'; });
+    if (!names.length || names.some(function (r) { return String(r[1]) !== String(u.me.name); })) throw new Error('สร้างบัญชีสรุปวันลาได้เฉพาะของตนเองเท่านั้น');
+  }
   var W = 7, n = rows.length;
   file = String(file || 'บัญชีสรุปวันลา').replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
   rows = rows.map(function (r) {

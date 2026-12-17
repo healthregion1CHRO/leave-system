@@ -295,6 +295,12 @@ window.runServerTests = function () {
     A.exportPersonPdf(T, 'x', [['ใหม่']], {});
     ok('exportPersonPdf recreates its sheet', m.ss.getSheets().filter(x => x.getName() === 'บัญชีสรุปวันลารายบุคคล').length === 1 && m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows.length === 1);
     ok('exportPersonPdf needs rows', throws(() => A.exportPersonPdf(T, 'x', [], {}), /ไม่มีข้อมูล/));
+    // บุคลากรทั่วไป: สร้าง .pdf ได้เฉพาะบัญชีของตนเอง
+    m.fetchHook.fn = () => ({ code: 200, body: '%PDF-1.4' });
+    const own = A.exportPersonPdf(ST, 'บัญชีสรุปวันลา นางสาวมณีรัตน์ สมสุข ปีงบ 2570', [['หัว'], ['ชื่อ-สกุล', 'นางสาวมณีรัตน์ สมสุข']], { labels: [2] });
+    ok('staff exportPersonPdf own → pdf', own && atob(own.b64) === '%PDF-1.4', JSON.stringify(own));
+    ok('staff exportPersonPdf other person refused', throws(() => A.exportPersonPdf(ST, 'x', [['หัว'], ['ชื่อ-สกุล', 'นายทดสอบ ผู้ดูแล']], {}), /เฉพาะของตนเอง/));
+    ok('staff exportPersonPdf without name row refused', throws(() => A.exportPersonPdf(ST, 'x', [['หัว']], {}), /เฉพาะของตนเอง/));
     m.fetchHook.fn = () => ({ code: 500, body: '' });
     ok('exportPdf http error', throws(() => A.exportPdf(T, 'สรุปวันลา ปีงบ 2570'), /HTTP 500/));
 
@@ -506,7 +512,7 @@ window.runServerTests = function () {
     ok('staff req API exposed', ['requestStaffChange', 'withdrawStaffRequest', 'reviewStaffRequest'].every(f => !!o.api.apiFn_(f)));
     ok('officer cannot exportSheet', throws(() => B.exportSheet(OT, 'x', [['a']]), /HR/));
     ok('officer cannot exportPdf', throws(() => B.exportPdf(OT, 'x'), /HR/));
-    ok('officer cannot exportPersonPdf', throws(() => B.exportPersonPdf(OT, 'x', [['a']], {}), /HR/));
+    ok('officer cannot exportPersonPdf of someone else', throws(() => B.exportPersonPdf(OT, 'x', [['a'], ['ชื่อ-สกุล', 'นายทดสอบ ผู้ดูแล']], {}), /เฉพาะของตนเอง/));
     // ไปราชการ: HR และอำนวยการ บันทึก/แก้/ลบ · บุคลากรเห็นเฉพาะของตัวเอง
     const dutyRows = () => (o.ss.getSheetByName('ไปราชการ') ? o.ss.getSheetByName('ไปราชการ')._s.rows.slice(1) : []);
     const D0 = { start: '2026-12-22', end: '2026-12-24', place: 'สสจ.ลำปาง', subject: 'ประชุม', docNo: 'สธ 0201/1' };

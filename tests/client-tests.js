@@ -387,6 +387,16 @@
       await login('บานเย็น แสงแก้ว', ST_CID);
       if ($('#pwForm')) await click('[data-act="pw-close"]');
       ok('staff sees own leave only', /บานเย็น/.test(text()) && !/กิตติ/.test(text()) && /ลาป่วย/.test(text()));
+      {
+        const ow2 = window.open; let pw2 = null;
+        window.open = () => (pw2 = { closed: false, h: '', document: { open() {}, write(x) { pw2.h += x; }, close() {} }, close() { pw2.closed = true; } });
+        const myPdf = $('#app .pdf-btn[data-act="person-pdf"]');
+        ok('staff: แสดง .pdf button on การลาของฉัน', !!myPdf && myPdf.textContent.trim() === 'แสดง .pdf' && !myPdf.disabled);
+        if (myPdf) { await click(myPdf); await wait(300); }
+        window.open = ow2;
+        const sp = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows;
+        ok('staff: own PDF shown', pw2 && /<iframe src="blob:/.test(pw2.h) && /บานเย็น/.test((pw2.h.match(/download="([^"]+)"/) || [])[1] || '') && /บานเย็น/.test(sp[3][1]), pw2 && pw2.h.slice(0, 200));
+      }
       ok('staff sees own ไปราชการ (view only)', /ไปราชการของฉัน/.test(text()) && /ชนวันลา/.test(text()) && !/ทดสอบคร่อมเสาร์/.test(text()) && !$('[data-act="duty-edit"]'));
       ok('staff sees cancelled leave, no HR buttons', !!$('tr.cancelled') && !$('[data-k^="rst:"]') && !$('[data-act="rv"]') && !$('[data-k^="del:"]'));
       ok('staff has no cancel menu', $('#tabs').hidden && !/ยกเลิกวันลา ปีงบประมาณ/.test($('#app').innerText));
