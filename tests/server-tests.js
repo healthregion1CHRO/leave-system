@@ -507,6 +507,30 @@ window.runServerTests = function () {
     ok('officer cannot exportSheet', throws(() => B.exportSheet(OT, 'x', [['a']]), /HR/));
     ok('officer cannot exportPdf', throws(() => B.exportPdf(OT, 'x'), /HR/));
     ok('officer cannot exportPersonPdf', throws(() => B.exportPersonPdf(OT, 'x', [['a']], {}), /HR/));
+    // ไปราชการ: HR และอำนวยการ บันทึก/แก้/ลบ · บุคลากรเห็นเฉพาะของตัวเอง
+    const dutyRows = () => (o.ss.getSheetByName('ไปราชการ') ? o.ss.getSheetByName('ไปราชการ')._s.rows.slice(1) : []);
+    const D0 = { start: '2026-12-22', end: '2026-12-24', place: 'สสจ.ลำปาง', subject: 'ประชุม', docNo: 'สธ 0201/1' };
+    let dr = B.saveDuty(HT, Object.assign({ staffIds: [a.id, off.id] }, D0));
+    ok('duty: HR saves two people → 2 rows', dr.ok && dr.ids.length === 2 && dutyRows().length === 2 && dr.data.duty.length === 2, dutyRows());
+    ok('duty: row fields', dutyRows().some(r => r[1] === a.id && r[2] === 'นายเอ ทดสอบ' && r[3] === '2026-12-22' && r[4] === '2026-12-24' && r[5] === 'สสจ.ลำปาง' && r[6] === 'ประชุม' && r[7] === 'สธ 0201/1' && r[8] === 'นายทดสอบ ผู้ดูแล'), dutyRows());
+    dr = B.saveDuty(OT, { id: dr.ids[0], staffIds: [a.id], start: '2026-12-22', end: '2026-12-23', place: 'ศาลากลาง', subject: 'ประชุม' });
+    ok('duty: officer edits HR row', dutyRows().length === 2 && dutyRows().some(r => r[5] === 'ศาลากลาง' && r[4] === '2026-12-23'), dutyRows());
+    const did = B.saveDuty(OT, Object.assign({ staffIds: [a.id] }, D0, { start: '2027-01-05', end: '2027-01-05' })).ids[0];
+    ok('duty: officer adds', dutyRows().length === 3);
+    const AT = B.login('นายเอ ทดสอบ', ac).token;
+    ok('duty: plain staff cannot save', throws(() => B.saveDuty(AT, Object.assign({ staffIds: [a.id] }, D0)), /HR หรืออำนวยการ/));
+    ok('duty: end before start', throws(() => B.saveDuty(HT, Object.assign({}, D0, { staffIds: [a.id], start: '2026-12-24', end: '2026-12-22' })), /วันที่/));
+    ok('duty: bad date', throws(() => B.saveDuty(HT, Object.assign({}, D0, { staffIds: [a.id], start: '2569-01-01x' })), /วันที่/));
+    ok('duty: place required', throws(() => B.saveDuty(HT, Object.assign({}, D0, { staffIds: [a.id], place: '  ' })), /สถานที่/));
+    ok('duty: unknown staff', throws(() => B.saveDuty(HT, Object.assign({}, D0, { staffIds: ['nobody'] })), /ไม่พบบุคลากร/));
+    ok('duty: nobody selected', throws(() => B.saveDuty(HT, Object.assign({}, D0, { staffIds: [] })), /เลือกบุคลากร/));
+    ok('duty: nothing half-saved after errors', dutyRows().length === 3);
+    const offDuty = B.bootstrap(HT).data.duty.find(x => x.staffId === off.id);
+    ok('duty: plain staff sees only own', B.bootstrap(AT).data.duty.length === 2 && B.bootstrap(AT).data.duty.every(x => x.staffId === a.id) && !!offDuty, B.bootstrap(AT).data.duty);
+    ok('duty: officer sees all', B.bootstrap(OT).data.duty.length === 3);
+    ok('duty: plain staff cannot delete', throws(() => B.deleteDuty(AT, did), /HR หรืออำนวยการ/));
+    ok('duty: delete', B.deleteDuty(OT, did).ok && dutyRows().length === 2 && !dutyRows().some(r => r[0] === did));
+    ok('duty: delete missing', throws(() => B.deleteDuty(HT, did), /ไม่พบรายการ/));
     // ติ๊กมาทำงาน
     const at = () => (o.ss.getSheetByName('เช็ควันทำงาน') ? o.ss.getSheetByName('เช็ควันทำงาน')._s.rows.slice(1) : []);
     let rr = B.setAttendance(OT, '2026-12-01', [a.id, off.id], true);

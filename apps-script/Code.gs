@@ -12,6 +12,7 @@ var SH = {
   TYPES: 'สิทธิ์การลา',
   HOLIDAYS: 'วันหยุด',
   ATTEND: 'เช็ควันทำงาน',
+  DUTY: 'ไปราชการ', // HR/อำนวยการ บันทึกการไปราชการ (นับเป็นวันทำงาน ไม่หักวันลา)
   SREQ: 'คำขอบุคลากร', // อำนวยการขอเพิ่ม/ลบบุคลากร → HR อนุมัติ — สร้างเองเมื่อใช้ครั้งแรก // ติ๊กมาทำงานรายวัน (HR / อำนวยการ) — สร้างเองเมื่อใช้ครั้งแรก
   SETTINGS: 'ตั้งค่า'
 };
@@ -917,6 +918,63 @@ function setAttendance(token, date, staffIds, on) {
   });
   return { ok: true, date: date, staffIds: ids, on: !!on, changed: changed };
 }
+// ---------------------------------------------------------------- ไปราชการ: HR และอำนวยการ บันทึก/แก้/ลบ
+// 1 แถว = 1 คน × 1 ครั้ง · d = {id?, staffIds, start, end, place, subject, docNo?} · มี id = แก้แถวนั้น (ใช้ staffIds[0])
+var DUTY_HEAD = ['id', 'staffId', 'ชื่อ-สกุล', 'ตั้งแต่', 'ถึง', 'สถานที่', 'เรื่อง', 'เลขที่หนังสือ', 'บันทึกโดย', 'เวลาบันทึก'];
+function dutySh_() { return ensureSheet_(SpreadsheetApp.getActive(), SH.DUTY, DUTY_HEAD, [4, 5]); }
+function requireDutyEditor_(token) {
+  var u = requireUser_(token);
+  if (!u.isHR && u.me.role !== ROLE_OFFICER) throw new Error('เฉพาะเจ้าหน้าที่ HR หรืออำนวยการเท่านั้น');
+  return u;
+}
+function saveDuty(token, d) {
+  var u = requireDutyEditor_(token);
+  d = d || {};
+  var start = String(d.start || ''), end = String(d.end || '');
+  if (!isIso_(start) || !isIso_(end)) throw new Error('วันที่ไม่ถูกต้อง');
+  if (end < start) throw new Error('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
+  var place = String(d.place || '').trim().slice(0, 300), subject = String(d.subject || '').trim().slice(0, 300), docNo = String(d.docNo || '').trim().slice(0, 100);
+  if (!place) throw new Error('กรุณาระบุสถานที่');
+  var ids = (Array.isArray(d.staffIds) ? d.staffIds : []).map(String).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+  if (!ids.length) throw new Error('กรุณาเลือกบุคลากร');
+  if (ids.length > 500) throw new Error('เลือกบุคลากรมากเกินไป');
+  var staff = {}; staffRows_().forEach(function (r) { staff[r.id] = r; });
+  ids.forEach(function (id) { if (!staff[id]) throw new Error('ไม่พบบุคลากรในระบบ'); });
+  var out = [];
+  withLock_(function () {
+    var sh = dutySh_(), now = new Date();
+    if (d.id) {
+      var v = sh.getDataRange().getValues(), row = 0;
+      for (var i = 1; i < v.length; i++) if (String(v[i][0]) === String(d.id)) { row = i + 1; break; }
+      if (!row) throw new Error('ไม่พบรายการไปราชการนี้ (อาจถูกลบไปแล้ว)');
+      var s = staff[ids[0]];
+      sh.getRange(row, 1, 1, DUTY_HEAD.length).setValues([[String(d.id), s.id, s.name, start, end, place, subject, docNo, u.me.name, now]]);
+      out.push(String(d.id));
+    } else {
+      var rows = ids.map(function (id) { var x = Utilities.getUuid(); out.push(x); return [x, id, staff[id].name, start, end, place, subject, docNo, u.me.name, now]; });
+      sh.getRange(sh.getLastRow() + 1, 1, rows.length, DUTY_HEAD.length).setValues(rows);
+    }
+  });
+  return { ok: true, ids: out, data: buildData_(u.s) };
+}
+function deleteDuty(token, id) {
+  var u = requireDutyEditor_(token);
+  withLock_(function () {
+    var sh = dutySh_(), v = sh.getDataRange().getValues();
+    for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === String(id || '')) { sh.deleteRow(i + 1); return; }
+    throw new Error('ไม่พบรายการไปราชการนี้ (อาจถูกลบไปแล้ว)');
+  });
+  return { ok: true, data: buildData_(u.s) };
+}
+// [{id, staffId, start, end, place, subject, docNo, recordedBy}]
+function dutyList_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SH.DUTY);
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).map(function (x) {
+    return { id: String(x[0]), staffId: String(x[1]), start: isoCell_(x[3]), end: isoCell_(x[4]), place: String(x[5] || ''), subject: String(x[6] || ''), docNo: String(x[7] || ''), recordedBy: String(x[8] || '') };
+  }).filter(function (r) { return r.id && r.staffId && r.start && r.end; });
+}
+
 function attSh_() { return ensureSheet_(SpreadsheetApp.getActive(), SH.ATTEND, ATT_HEAD, [1, 3]); }
 // [{s: staffId, d: 'yyyy-MM-dd'}] — ส่งให้ HR และอำนวยการเท่านั้น
 function attList_() {
@@ -1062,6 +1120,7 @@ function buildData_(s) {
   }
   return { me: pub(me), isHR: isHR, isOfficer: isOfficer, staff: staff.map(pub), leaves: leaves, carry: carry,
     att: isHR || isOfficer ? attList_() : [],
+    duty: dutyList_().filter(function (r) { return isHR || isOfficer || r.staffId === me.id; }),
     staffReqs: isHR || isOfficer ? sreqList_().map(function (r) { delete r.row; return r; }) : [],
     config: { types: types, holidays: holidays, startFY: Number(getSetting_('startFY')) || 2570, staffLocked: staffLocked_() } };
 }
@@ -1345,7 +1404,7 @@ function apiFn_(name) {
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
     addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance,
-    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, exportPdf: exportPdf, exportPersonPdf: exportPersonPdf, updateStatus: updateStatus
+    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, exportPdf: exportPdf, exportPersonPdf: exportPersonPdf, saveDuty: saveDuty, deleteDuty: deleteDuty, updateStatus: updateStatus
   };
   return Object.prototype.hasOwnProperty.call(api, name) ? api[name] : null;
 }
