@@ -15,7 +15,7 @@
   --ink:#0f2a2e; --muted:#5a6f72;
   --band:#0b3a3f; --band-2:#11545a; --band-ink:#eafaf6; --band-muted:#a9cfc9;
   --accent:#0f9c7d; --accent-strong:#0a7a61; --accent-ink:#ffffff; --accent-soft:#d3f2e8;
-  --sick:#d9466c; --sick-soft:#fde3ea; --vac:#1f84c9; --vac-soft:#dcedfb; --per:#b77300; --per-bar:#eea21b; --per-soft:#fdefd3;
+  --sick:#d9466c; --sick-soft:#fde3ea; --vac:#1f84c9; --vac-soft:#dcedfb; --per:#b77300; --per-bar:#eea21b; --per-soft:#fdefd3; --duty:#7b4fd6; --duty-soft:#ece4fb;
   --danger:#c62a1d; --danger-soft:#fde4e1; --ok:#1d7a3e; --ok-soft:#dcf3e3; --pend:#9a5b00; --pend-soft:#fff1cf;
   --shadow:0 1px 2px rgba(15,42,46,.05),0 6px 20px rgba(15,42,46,.06);
   --shadow-lg:0 2px 4px rgba(15,42,46,.06),0 14px 34px rgba(15,42,46,.10);
@@ -27,7 +27,7 @@
   --bg:#0b1416; --surface:#122024; --surface-2:#18292d; --line:#24383c; --ink:#e5f2ef; --muted:#93aba7;
   --band:#08262a; --band-2:#0d3a3f; --band-ink:#e5f7f2; --band-muted:#8fbab3;
   --accent:#36d0a6; --accent-strong:#5ee0bb; --accent-ink:#06241d; --accent-soft:#163b33;
-  --sick:#ff8aa6; --sick-soft:#3b1d27; --vac:#6db9f2; --vac-soft:#16304a; --per:#f4c35c; --per-bar:#f4c35c; --per-soft:#3a2e15;
+  --sick:#ff8aa6; --sick-soft:#3b1d27; --vac:#6db9f2; --vac-soft:#16304a; --per:#f4c35c; --per-bar:#f4c35c; --per-soft:#3a2e15; --duty:#b89cf5; --duty-soft:#2c2346;
   --danger:#ff8b7d; --danger-soft:#3e1f1b; --ok:#6fd28f; --ok-soft:#173a24; --pend:#f4c35c; --pend-soft:#3a2e15;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 14px 34px rgba(0,0,0,.35);
   color-scheme:dark}}
@@ -35,7 +35,7 @@
   --bg:#0b1416; --surface:#122024; --surface-2:#18292d; --line:#24383c; --ink:#e5f2ef; --muted:#93aba7;
   --band:#08262a; --band-2:#0d3a3f; --band-ink:#e5f7f2; --band-muted:#8fbab3;
   --accent:#36d0a6; --accent-strong:#5ee0bb; --accent-ink:#06241d; --accent-soft:#163b33;
-  --sick:#ff8aa6; --sick-soft:#3b1d27; --vac:#6db9f2; --vac-soft:#16304a; --per:#f4c35c; --per-bar:#f4c35c; --per-soft:#3a2e15;
+  --sick:#ff8aa6; --sick-soft:#3b1d27; --vac:#6db9f2; --vac-soft:#16304a; --per:#f4c35c; --per-bar:#f4c35c; --per-soft:#3a2e15; --duty:#b89cf5; --duty-soft:#2c2346;
   --danger:#ff8b7d; --danger-soft:#3e1f1b; --ok:#6fd28f; --ok-soft:#173a24; --pend:#f4c35c; --pend-soft:#3a2e15;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 14px 34px rgba(0,0,0,.35);
   color-scheme:dark}
@@ -112,6 +112,10 @@ button.primary{background:linear-gradient(135deg,var(--accent),var(--accent-stro
 button.primary:hover{box-shadow:0 6px 18px rgba(15,156,125,.38);border-color:transparent}
 button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 button.ghost:hover{color:var(--ink);background:var(--surface-2);border-color:transparent}
+/* ไปราชการ: สีม่วง */
+.pill.k-duty{background:var(--duty-soft);color:var(--duty)}
+.du-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 6px 3px 12px;font-size:.84rem;font-weight:600;background:var(--duty-soft);color:var(--duty)}
+.du-chip button{border:0;background:transparent;color:inherit;padding:0 6px;font-size:.9rem;line-height:1}
 /* ปุ่ม PDF (แสดง .pdf / .pdf รายแถว): สีส้ม */
 button.pdf-btn{background:linear-gradient(135deg,#e2700f,#b9540a);color:#fff;border-color:transparent;font-weight:600;box-shadow:0 4px 14px rgba(201,90,12,.28)}
 button.pdf-btn:hover{box-shadow:0 6px 18px rgba(201,90,12,.4);border-color:transparent}
@@ -650,7 +654,7 @@ function gas(fn, args){
   });
 }
 function applyData(d){
-  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[];
+  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[]; S.duty = d.duty||[];
   S.config = {...DEFAULT_CONFIG, ...d.config, types: Object.keys(d.config.types||{}).length ? d.config.types : DEFAULT_CONFIG.types};
   const m = new Map();
   for(const st of d.staff) m.set(st.id, {...st, leaves:[], cancelled:[], pending:[], rejected:[], carry:{}, carryK:{sick:{}, personal:{}}});
@@ -696,13 +700,14 @@ function fyOptions(){
   $fy.innerHTML = list.map(f=>`<option value="${f}" ${f===S.fy?"selected":""}>${f}</option>`).join("");
 }
 function tabsHtml(){
-  const t = [["workcheck","เช็ควันทำงาน"],["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
+  const t = [["workcheck","เช็ควันทำงาน"],["duty","ไปราชการ"],["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
   // ตัวเลขบนเมนู: รอพิจารณา = ใบลา · ยกเลิกวันลา = คำขอยกเลิกที่รอพิจารณา
   const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length, staff:sreqPending().length};
   return t.map(([k,l])=>tabBtn(k, l, S.view===k||(S.view==="person"&&k==="summary"), cnt[k], `${cnt[k]} รายการ`)).join("");
 }
 // ไอคอนเมนูหลัก (เส้น 24×24)
 const TAB_ICON = {
+  duty:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
   workcheck:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/>',
   summary:'<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
   pending:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -1002,6 +1007,8 @@ function spHi(text, q){
 const PK = {
   f_staff_q: { list:"f_staff_list", cur:()=>S.draft&&S.draft.staffId||"",
     pick:id=>{ readDraft(); S.draft.staffId=id; S.draft.daysOverride=""; } },
+  du_staff_q: { list:"du_staff_list", cur:()=>"",
+    pick:id=>{ if(!id) return; readDuty(); const d=dutyDraft(); if(d.id) d.staffIds=[id]; else if(!d.staffIds.includes(id)) d.staffIds.push(id); } },
   cx_staff_q: { list:"cx_staff_list", cur:()=>S.cxStaff&&S.cxStaff!=="all"?S.cxStaff:"",
     pick:id=>{ S.cxStaff=id||"all"; S.confirmKey=null; resetPages(); } },
 };
@@ -1243,6 +1250,51 @@ async function downloadPdf(w){
   const x = S.exported; if(!x){ pdfFail(w, "ไม่พบชีตที่ส่งออก กรุณากดส่งออกใหม่อีกครั้ง"); return; }
   try{ const r = await call("exportPdf", x.sheet); if(!x.dialog) S.exported=null;
     if(w) showPdf(w, r.b64, r.file); else { saveB64(r.b64, r.file); toast(`ดาวน์โหลดแล้ว: ${r.file}`); } }catch(e){ pdfFail(w, e); }
+}
+
+// ---------- ไปราชการ (HR และอำนวยการ บันทึก/แก้/ลบ · นับเป็นวันทำงาน ไม่หักวันลา) ----------
+// แทนที่ฟอร์มทั้งชุด (ล้าง / เปิดแก้ไข): รอบวาดถัดไปไม่อ่านค่าเก่าจากหน้าจอกลับมา
+function setDutyDraft(v){ S.dutyDraft = v; S.dutySkipRead = true; }
+function dutyDraft(){ return S.dutyDraft || (S.dutyDraft = {id:"", staffIds:[], start:todayIso(), end:todayIso(), place:"", subject:"", docNo:""}); }
+function readDuty(){
+  const d=dutyDraft(), g=id=>document.getElementById(id);
+  if(g("du_start")) d.start=g("du_start").value; if(g("du_end")) d.end=g("du_end").value;
+  if(g("du_place")) d.place=g("du_place").value; if(g("du_subject")) d.subject=g("du_subject").value; if(g("du_doc")) d.docNo=g("du_doc").value;
+}
+const dutyRange = r => `${thDate(r.start)}${r.end!==r.start?" – "+thDate(r.end):""}`;
+function viewDuty(){
+  const d=dutyDraft(), [fs,fe]=fyRange(S.fy), q=(S.dutyQ||"").trim().toLowerCase();
+  const nDays = d.start && d.end && d.end>=d.start ? workingDays(d.start, d.end, "full") : 0;
+  const chips = d.staffIds.map(id=>S.staff.get(id)).filter(Boolean).map((p,i)=>`<span class="du-chip">${esc(p.name)}<button type="button" data-act="du-unpick" data-id="${esc(d.staffIds[i])}" aria-label="เอา ${esc(p.name)} ออก">✕</button></span>`).join("");
+  const rows = (S.duty||[]).filter(r=>r.start<=fe && r.end>=fs && S.staff.get(r.staffId))
+    .map(r=>({...r, p:S.staff.get(r.staffId)}))
+    .filter(r=>!q || `${r.p.name} ${r.place} ${r.subject} ${r.docNo}`.toLowerCase().includes(q))
+    .sort((a,b)=>b.start.localeCompare(a.start) || (a.p.name||"").localeCompare(b.p.name||"","th"));
+  const acts = r => S.confirmKey==="dd:"+r.id
+    ? `<span class="confirm"><button class="small danger" data-act="duty-del-ok" data-id="${esc(r.id)}">ยืนยันลบ</button><button class="small ghost" data-act="cancel">ไม่ลบ</button></span>`
+    : `<div class="acts"><button class="edit" data-act="duty-edit" data-id="${esc(r.id)}" title="แก้ไข">${ICON.edit}<span>แก้ไข</span></button><button class="del" data-act="duty-del" data-id="${esc(r.id)}" title="ลบ">${ICON.trash}<span>ลบ</span></button></div>`;
+  return `<div class="row"><div><h2 style="margin:0">ไปราชการ</h2><span class="muted">บันทึกการไปราชการของบุคลากร · นับเป็นวันทำงาน ไม่หักวันลา</span></div></div>
+  <form class="panel" id="dutyForm" style="display:flex;flex-direction:column;gap:14px" novalidate>
+    <h3 style="margin:0">${d.id?"แก้ไขรายการไปราชการ":"+ บันทึกไปราชการ"}</h3>
+    <div class="field"><span>${d.id?"บุคลากร":"บุคลากรที่ไป (เลือกได้หลายคน)"}</span>${staffPicker("du_staff_q", "ค้นหาบุคลากรที่ไปราชการ", null, "พิมพ์ชื่อ ตำแหน่ง หรือกลุ่มงาน แล้วเลือก")}</div>
+    ${chips?`<div class="row" style="gap:8px;margin-top:-6px">${chips}</div>`:""}
+    <div class="grid-form">
+      <label class="field"><span>ตั้งแต่</span>${dateField("du_start", d.start, {label:"ไปราชการตั้งแต่"})}</label>
+      <label class="field"><span>ถึง</span>${dateField("du_end", d.end, {label:"ไปราชการถึง"})}</label>
+      <label class="field"><span>สถานที่</span><input id="du_place" maxlength="300" value="${esc(d.place)}" placeholder="เช่น สำนักงานสาธารณสุขจังหวัด"></label>
+    </div>
+    <div class="grid-form">
+      <label class="field"><span>เรื่อง</span><input id="du_subject" maxlength="300" value="${esc(d.subject)}" placeholder="เช่น ประชุมเชิงปฏิบัติการ"></label>
+      <label class="field"><span>เลขที่หนังสือคำสั่ง (ถ้ามี)</span><input id="du_doc" maxlength="100" value="${esc(d.docNo)}"></label>
+    </div>
+    <div class="row"><span class="muted">${nDays} วันทำการ · ${d.staffIds.length} คน${!d.id&&d.staffIds.length>1?` → บันทึก ${d.staffIds.length} รายการ`:""}</span><span class="spacer"></span>
+      <button type="button" class="ghost" data-act="du-reset">${d.id?"ยกเลิกการแก้ไข":"ล้างฟอร์ม"}</button><button type="submit" class="primary">${d.id?"บันทึกการแก้ไข":"บันทึกไปราชการ"}</button></div>
+  </form>
+  <div class="row"><h3 style="margin:0">รายการไปราชการ ปีงบประมาณ ${S.fy}</h3><span class="spacer"></span><input id="du_q" type="search" placeholder="ค้นหาชื่อ สถานที่ เรื่อง" value="${esc(S.dutyQ||"")}" style="flex:0 1 260px"></div>
+  ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>ตั้งแต่ – ถึง</th><th>สถานที่</th><th>เรื่อง / เลขที่</th><th>บันทึกโดย</th><th></th></tr></thead><tbody>
+    ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td><b>${esc(r.p.name)}</b></td><td>${dutyRange(r)} <small class="muted">(${fmtN(workingDays(r.start,r.end,"full"))} วัน)</small></td>
+      <td style="white-space:normal">${esc(r.place)}</td><td style="white-space:normal">${esc(r.subject||"-")}${r.docNo?`<br><small class="muted">${esc(r.docNo)}</small>`:""}</td><td><small>${esc(r.recordedBy||"-")}</small></td><td>${acts(r)}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="panel empty"><h3>${q?"ไม่พบรายการที่ค้นหา":`ไม่มีรายการไปราชการในปีงบประมาณ ${S.fy}`}</h3></div>`}`;
 }
 
 function roleStatus(p){
@@ -1608,6 +1660,8 @@ function requestFormHtml(p){
 function render(){
   fyOptions();
   const active = document.activeElement; const aid = active && active.id; const sel = aid && active.selectionStart;
+  if(document.getElementById("du_place") && !S.dutySkipRead) readDuty(); // เก็บค่าฟอร์มไปราชการก่อนวาดใหม่
+  S.dutySkipRead = false;
   const ub=document.getElementById("userbox");
   if(!S.token){
     $tabs.hidden=true; ub.hidden=true; document.getElementById("fyWrap").hidden=true;
@@ -1620,12 +1674,12 @@ function render(){
   document.getElementById("roleLine").textContent = S.isHR ? "โหมดเจ้าหน้าที่ HR · บันทึกและดูการลาของบุคลากรทุกคน" : S.isOfficer ? "โหมดอำนวยการ · ติ๊กเช็ควันทำงาน และขอเพิ่ม/ลบบุคลากร (HR อนุมัติ)" : "การลาของฉัน · แสดงเฉพาะข้อมูลของคุณ";
   if(S.isHR){
     $tabs.hidden=false; $tabs.innerHTML = tabsHtml();
-    $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, workcheck:viewWorkcheck, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
+    $app.innerHTML = ({summary:viewSummary, pending:viewPending, calendar:viewCalendar, workcheck:viewWorkcheck, duty:viewDuty, person:viewPerson, record:viewRecord, staff:viewStaff, cancel:viewCancel, accounts:viewAccounts, settings:viewSettings}[S.view]||viewSummary)();
   } else if(S.isOfficer){
     // บทบาทอำนวยการ: เช็ควันทำงาน (ดูอย่างเดียว) + การลาของตนเอง
-    if(S.view!=="mine" && S.view!=="staff") S.view="workcheck";
-    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>{ const c=k==="staff"?sreqPending().filter(r=>r.byId===S.me?.id).length:0; return tabBtn(k, l, S.view===k, c, `คำขอรอ HR ${c} รายการ`); }).join("");
-    $app.innerHTML = S.view==="mine" ? viewMine() : S.view==="staff" ? viewStaff() : viewWorkcheck();
+    if(S.view!=="mine" && S.view!=="staff" && S.view!=="duty") S.view="workcheck";
+    $tabs.hidden=false; $tabs.innerHTML = [["workcheck","เช็ควันทำงานบุคลากร"],["duty","ไปราชการ"],["staff","รายชื่อบุคลากร"],["mine","การลาของฉัน"]].map(([k,l])=>{ const c=k==="staff"?sreqPending().filter(r=>r.byId===S.me?.id).length:0; return tabBtn(k, l, S.view===k, c, `คำขอรอ HR ${c} รายการ`); }).join("");
+    $app.innerHTML = S.view==="mine" ? viewMine() : S.view==="staff" ? viewStaff() : S.view==="duty" ? viewDuty() : viewWorkcheck();
   } else {
     $tabs.hidden=true; $app.innerHTML = viewMine();
   }
@@ -1666,6 +1720,11 @@ document.addEventListener("click", async ev => {
   if(a==="cal-nav"){ const n=Number(t.dataset.d); if(!n){ S.calYm=todayIso().slice(0,7); S.calDay=null; } else { const [y,m]=(S.calYm||todayIso().slice(0,7)).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+n,1)); S.calYm=isoOf(d).slice(0,7); S.calDay=null; } render(); return; }
   if(a==="cal-day"){ S.calDay=t.dataset.d; render(); document.querySelector(".lc-grid")?.nextElementSibling?.scrollIntoView?.({behavior:"smooth",block:"nearest"}); return; }
   if(a==="cx-kind"){ S.cxKind=t.dataset.k; S.confirmKey=null; resetPages(); render(); return; }
+  if(a==="du-unpick"){ readDuty(); const d=dutyDraft(); d.staffIds=d.staffIds.filter(x=>x!==id); render(); return; }
+  if(a==="du-reset"){ setDutyDraft(null); render(); return; }
+  if(a==="duty-edit"){ const r=(S.duty||[]).find(x=>x.id===id); if(r){ setDutyDraft({id:r.id, staffIds:[r.staffId], start:r.start, end:r.end, place:r.place, subject:r.subject, docNo:r.docNo}); S.confirmKey=null; render(); window.scrollTo(0,0); } return; }
+  if(a==="duty-del"){ S.confirmKey="dd:"+id; render(); return; }
+  if(a==="duty-del-ok"){ S.confirmKey=null; try{ await call("deleteDuty", id); if(S.dutyDraft?.id===id) setDutyDraft(null); toast("ลบรายการไปราชการแล้ว"); render(); }catch(e){} return; }
   if(a==="tab"){ S.view=t.dataset.v; S.confirmKey=null;
     // เปิดเมนูยกเลิกวันลา = ล้างตัวกรอง (ประเภท บุคลากร คำค้น) ให้เห็นคำขอยกเลิกครบทุกรายการ
     if(S.view==="cancel"){ S.cxKind="all"; S.cxStaff="all"; S.cxQ=""; delete S.page.cxa; delete S.page.cxh; } S.previewAs=null; S.editType=null; S.typeDraft=null;if(S.view!=="staff") S.editStaff=null; render(); window.scrollTo(0,0); }
@@ -1796,6 +1855,7 @@ document.addEventListener("change", ev => {
   if(id==="cal_kind"){ S.calKind=ev.target.value; render(); return; }
   if(id==="cal_group"){ S.calGroup=ev.target.value; render(); return; }
   if(id==="wc_group"){ S.wcGroup=ev.target.value; render(); return; }
+  if(id==="du_start_txt"||id==="du_end_txt"){ readDuty(); render(); return; }
   if(id==="wc_d_txt"){ const v=document.getElementById("wc_d")?.value; if(v){ S.wcDay=v; render(); } return; }
   if((S.view==="record" || (!S.isHR && S.reqOpen)) && /^f_/.test(id)){
     readDraft();
@@ -1830,6 +1890,7 @@ document.addEventListener("input", ev => {
   else if(id==="sq"){ S.sq=ev.target.value; resetPages(); render(); }
   else if(id==="aq"){ S.aq=ev.target.value; resetPages(); render(); }
   else if(id==="wc_q"){ S.wcQ=ev.target.value; render(); }
+  else if(id==="du_q"){ S.dutyQ=ev.target.value; render(); }
   else if(id==="lg_user"){ S.lgUser=ev.target.value; }
   else if(PK[id]){ SP.idx=0; spOpen(ev.target.value, id); }
   else if(id==="h_n"){ S.hn=ev.target.value; }
@@ -1840,6 +1901,16 @@ document.addEventListener("input", ev => {
 document.addEventListener("submit", async ev => {
   ev.preventDefault();
   const f = ev.target;
+  if(f.id==="dutyForm"){
+    readDuty(); const d=dutyDraft();
+    if(!d.staffIds.length){ toast("กรุณาเลือกบุคลากร"); return; }
+    if(!d.start || !d.end){ toast("กรุณาระบุวันที่ตั้งแต่ และถึง"); return; }
+    if(d.end<d.start){ toast("วันที่ถึง ต้องไม่ก่อนวันที่ตั้งแต่"); return; }
+    if(!d.place.trim()){ toast("กรุณาระบุสถานที่"); return; }
+    try{ const r = await call("saveDuty", {id:d.id||undefined, staffIds:d.staffIds, start:d.start, end:d.end, place:d.place, subject:d.subject, docNo:d.docNo});
+      toast(d.id ? "แก้ไขรายการไปราชการแล้ว" : `บันทึกไปราชการแล้ว ${r.ids.length} รายการ`); setDutyDraft(null); render(); }catch(e){}
+    return;
+  }
   if(f.id==="cxlForm"){
     const reason=(document.getElementById("cxl_reason")?.value||"").trim();
     if(!reason){ toast("กรุณาระบุเหตุผลการยกเลิก"); return; }

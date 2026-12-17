@@ -297,6 +297,37 @@
       await click('[data-act="save-type"]'); await wait(200);
       ok('save-type writes sheet and closes edit', !$('[data-cfg]') && Number(typeRow('emp')[3]) === 12 && Number(typeRow('gov')[3]) === 45, JSON.stringify(typeRow('emp')));
 
+      // ไปราชการ (HR): เมนูลำดับ 2 · เพิ่ม 2 คน · แก้ · ลบ
+      const dutyRows = () => (m.ss.getSheetByName('ไปราชการ') ? m.ss.getSheetByName('ไปราชการ')._s.rows.slice(1) : []);
+      const tab2 = document.querySelectorAll('#tabs [data-act="tab"]')[1];
+      ok('HR menu #2 = ไปราชการ', tab2 && tab2.dataset.v === 'duty' && tab2.textContent.trim() === 'ไปราชการ', tab2 && tab2.outerHTML);
+      await click('[data-act="tab"][data-v="duty"]');
+      ok('duty view shows form + empty list', !!$('#dutyForm') && /ไม่มีรายการไปราชการ/.test(text()));
+      const duPick = async name => { $('#du_staff_q').focus(); await setv('#du_staff_q', name, 'input'); await wait();
+        $('#du_staff_q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(); };
+      await duPick('บานเย็น'); await duPick('กิตติ');
+      ok('duty: two people picked as chips', document.querySelectorAll('[data-act="du-unpick"]').length === 2, $('#dutyForm').innerText);
+      await setv('#du_start_txt', '22/12/2569'); await setv('#du_end_txt', '24/12/2569');
+      await setv('#du_place', 'สสจ.ลำปาง', 'input'); await setv('#du_subject', 'ประชุมระบบข้อมูล', 'input'); await setv('#du_doc', 'สธ 0201/1', 'input');
+      ok('duty: summary shows 3 working days × 2 people', /3 วันทำการ/.test($('#dutyForm').innerText) && /2 คน/.test($('#dutyForm').innerText), $('#dutyForm').innerText);
+      $('#dutyForm').requestSubmit(); await wait(250);
+      ok('duty: saved 2 rows + table shows both', dutyRows().length === 2 && document.querySelectorAll('#app [data-act="duty-edit"]').length === 2 && /สสจ.ลำปาง/.test(text()), JSON.stringify(dutyRows()));
+      ok('duty: form cleared after save', document.querySelectorAll('[data-act="du-unpick"]').length === 0 && $('#du_place').value === '');
+      await click('[data-act="duty-edit"]');
+      ok('duty: edit fills form with one person', document.querySelectorAll('[data-act="du-unpick"]').length === 1 && $('#du_place').value === 'สสจ.ลำปาง');
+      await setv('#du_place', 'ศาลากลางจังหวัด', 'input'); $('#dutyForm').requestSubmit(); await wait(250);
+      ok('duty: edit saved in sheet', dutyRows().length === 2 && dutyRows().filter(r => r[5] === 'ศาลากลางจังหวัด').length === 1, JSON.stringify(dutyRows()));
+      await setv('#du_q', 'ศาลากลาง', 'input');
+      ok('duty: search filters table', document.querySelectorAll('#app [data-act="duty-edit"]').length === 1);
+      await setv('#du_q', '', 'input');
+      await click('[data-act="duty-del"]');
+      await click('[data-act="duty-del-ok"]'); await wait(200);
+      m.ss.getSheetByName('ไปราชการ').appendRow(['orphan1', 's-deleted', 'คนที่ถูกลบแล้ว', '2026-12-22', '2026-12-22', 'ที่ไหน', '', '', 'x', '']); // บุคลากรถูกลบไปแล้ว
+      ok('duty: delete after confirm', dutyRows().length === 2 && document.querySelectorAll('#app [data-act="duty-edit"]').length === 1);
+      await duPick('บานเย็น'); await setv('#du_start_txt', '05/01/2570'); await setv('#du_end_txt', '05/01/2570'); $('#dutyForm').requestSubmit(); await wait(200);
+      ok('duty: no place → message, nothing saved', dutyRows().length === 2 && /สถานที่/.test($('#toast').textContent), $('#toast').textContent);
+      await click('[data-act="du-unpick"]');
+
       // change own password via modal
       await click('[data-act="pw-open"]');
       await setv('#p_old', HR_CID, 'input'); await setv('#p_new', 'hrpass123', 'input'); await setv('#p_new2', 'hrpass123', 'input');
@@ -383,7 +414,10 @@
       await login('นางอำนวย ตรวจงาน', OF_CID);
       if ($('#pwForm')) await click('[data-act="pw-close"]');
       const tabs = [...document.querySelectorAll('#tabs [data-act="tab"]')].map(b => b.dataset.v);
-      ok('officer tabs = workcheck + staff + mine', JSON.stringify(tabs) === '["workcheck","staff","mine"]', JSON.stringify(tabs));
+      ok('officer tabs = workcheck + duty + staff + mine', JSON.stringify(tabs) === '["workcheck","duty","staff","mine"]', JSON.stringify(tabs));
+      await click('[data-act="tab"][data-v="duty"]');
+      ok('officer opens ไปราชการ: existing row shown, row of deleted person skipped', !!$('#dutyForm') && document.querySelectorAll('#app [data-act="duty-edit"]').length === 1 && !/คนที่ถูกลบแล้ว/.test(text()), document.querySelectorAll('#app [data-act="duty-edit"]').length);
+      await click('[data-act="tab"][data-v="workcheck"]');
       ok('officer header label', /เจ้าหน้าที่อำนวยการ/.test($('#userbox').innerText));
       await setv('#wc_d_txt', '02/02/2570'); await wait(120);
       const rowOf = n => [...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n));
