@@ -141,6 +141,22 @@
 
       // person view + delete a leave
       await click('[data-act="tab"][data-v="summary"]');
+      // ส่งออกเป็นชีต → กล่อง เปิดชีตเพื่อแก้ไข / ดาวน์โหลด PDF
+      m.fetchHook.fn = () => ({ code: 200, body: '%PDF-1.4' });
+      let dl = null; const oc = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) dl = this.download; else oc.call(this); };
+      await click('[data-act="csv"]'); await wait(150);
+      ok('export → dialog with sheet link + PDF button', !!$('#xTitle') && /#gid=\d+$/.test(($('#modal a.btn') || {}).href || '') && !!$('[data-act="export-pdf"]'), document.getElementById('toast').textContent);
+      await click('[data-act="export-pdf"]'); await wait(150);
+      HTMLAnchorElement.prototype.click = oc;
+      ok('PDF downloads as file', dl === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf`, dl);
+      await click('[data-act="close-export"]');
+      ok('export dialog closes', !$('#xTitle'));
+      dl = null; HTMLAnchorElement.prototype.click = function () { if (this.download) dl = this.download; else oc.call(this); };
+      await click('[data-act="pdf"]'); await wait(300);
+      HTMLAnchorElement.prototype.click = oc;
+      ok('ดาวน์โหลด .pdf button: one click → file, no dialog', dl === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf` && !$('#xTitle'), dl);
+      ok('pdf export sheet created with new name', !!m.ss.getSheetByName(`บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}`));
       await click(`[data-act="person"][data-id="${bRow[0]}"]`);
       ok('person view shows balances', /คงเหลือ/.test(text()));
       const kBtn = document.querySelector('[data-act="ask"][data-k^="kind:"]');

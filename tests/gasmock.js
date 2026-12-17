@@ -48,7 +48,7 @@
       let api_r;
       const A1 = a => { const m = a.match(/^([A-Z]+)(\d+)$/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]), c]; };
       const api = {
-        getName: () => name,
+        getName: () => name, getSheetId: () => sheets.indexOf(api) + 100,
         getLastRow: lastRow, getMaxRows: () => Math.max(s.maxRows, s.rows.length),
         insertRowAfter: () => { s.maxRows++; },
         getMaxColumns: () => Math.max(s.maxCols, width()),
@@ -70,6 +70,7 @@
       getSheets: () => sheets.slice(),
       deleteSheet: x => { sheets.splice(sheets.indexOf(x), 1); },
       getSpreadsheetTimeZone: () => 'Asia/Bangkok',
+      getId: () => 'SS1', getUrl: () => 'https://docs.google.com/spreadsheets/d/SS1/edit',
     };
     const cache = new Map(), props = new Map();
     const prompts = [];
@@ -77,12 +78,13 @@
     const fetchHook = { fn: () => { throw new Error('no fetch mock'); } };
     const env = {
       SpreadsheetApp: {
-        getActive: () => ss,
+        getActive: () => ss, flush: () => {},
         getUi: () => ({ prompt: () => { const v = prompts.shift(); return { getSelectedButton: () => 'OK', getResponseText: () => v }; }, alert: () => {}, Button: { OK: 'OK' }, ButtonSet: { OK_CANCEL: 1 }, createMenu: () => ({ addItem() { return this; }, addSeparator() { return this; }, addToUi() {} }) }),
       },
       Utilities: {
         getUuid: () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }),
         computeDigest: (alg, str) => sha256(new TextEncoder().encode(str)),
+        base64Encode: b => btoa(String.fromCharCode(...b.map(x => x & 0xff))),
         DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
         formatDate: (d, tz, f) => { const t = new Date(d.getTime() + 7 * 3600e3); return t.toISOString().slice(0, 10); },
       },
@@ -92,7 +94,7 @@
       ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }),
         getScriptId: () => 'SCRIPT1', getOAuthToken: () => 'OAUTH', getProjectTriggers: () => [] },
       // tests set m.fetch = (url, opts) => ({ code, body })
-      UrlFetchApp: { fetch: (url, opts) => { const r = fetchHook.fn(url, opts || {}); return { getResponseCode: () => r.code, getContentText: () => r.body }; } },
+      UrlFetchApp: { fetch: (url, opts) => { const r = fetchHook.fn(url, opts || {}); return { getResponseCode: () => r.code, getContentText: () => r.body, getBlob: () => ({ getBytes: () => Array.from(new TextEncoder().encode(r.body || '')) }) }; } },
       console: { error: () => {}, log: () => {} },
       Session: { getScriptTimeZone: () => 'Asia/Bangkok' },
       HtmlService: {},

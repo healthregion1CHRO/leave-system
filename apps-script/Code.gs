@@ -936,10 +936,28 @@ function exportSheet(token, title, rows) {
   var ss = SpreadsheetApp.getActive();
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   sh.clear();
+  if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns()); // ชีตใหม่มีแค่ A–Z (26 คอลัมน์)
   sh.getRange(1, 1, rows.length, width).setValues(rows);
   sh.getRange(1, 1, 1, width).setFontWeight('bold').setBackground('#d3f2e8');
   sh.setFrozenRows(1);
-  return { sheet: name, data: buildData_(s) };
+  return { sheet: name, url: ss.getUrl() + '#gid=' + sh.getSheetId(), data: buildData_(s) };
+}
+
+// ดาวน์โหลดชีตที่ส่งออกเป็น PDF (A4 แนวนอน พอดีความกว้าง) — อ่านจากชีตขณะนั้น จึงรวมสิ่งที่ HR แก้ไขในชีตแล้ว
+// ชีตของระบบ (เช่น บุคลากร ที่มีรหัสผ่าน) ดาวน์โหลดเป็น PDF ไม่ได้
+function exportPdf(token, sheetName) {
+  requireHR_(token);
+  var name = String(sheetName || '').trim();
+  if (!name || Object.keys(SH).some(function (k) { return SH[k] === name; })) throw new Error('ดาวน์โหลด PDF ได้เฉพาะชีตที่ส่งออกจากระบบ');
+  var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(name);
+  if (!sh) throw new Error('ไม่พบชีต "' + name + '" (อาจถูกลบหรือเปลี่ยนชื่อ) กรุณากดส่งออกเป็นชีตใหม่');
+  SpreadsheetApp.flush();
+  var url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=pdf&gid=' + sh.getSheetId() +
+    '&size=A4&portrait=false&fitw=true&gridlines=true&printtitle=false&sheetnames=false&pagenum=CENTER&fzr=true' +
+    '&top_margin=0.5&bottom_margin=0.5&left_margin=0.4&right_margin=0.4';
+  var r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('สร้าง PDF ไม่สำเร็จ (HTTP ' + r.getResponseCode() + ') ลองใหม่อีกครั้ง');
+  return { file: name + '.pdf', b64: Utilities.base64Encode(r.getBlob().getBytes()) };
 }
 
 // ---------------------------------------------------------------- สร้างข้อมูลส่งให้หน้าเว็บ
@@ -1280,7 +1298,7 @@ function apiFn_(name) {
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
     addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance,
-    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, updateStatus: updateStatus
+    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, exportPdf: exportPdf, updateStatus: updateStatus
   };
   return Object.prototype.hasOwnProperty.call(api, name) ? api[name] : null;
 }

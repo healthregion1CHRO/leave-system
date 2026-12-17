@@ -80,6 +80,8 @@ button.primary{background:linear-gradient(135deg,var(--accent),var(--accent-stro
 button.primary:hover{box-shadow:0 6px 18px rgba(15,156,125,.38);border-color:transparent}
 button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 button.ghost:hover{color:var(--ink);background:var(--surface-2);border-color:transparent}
+a.btn{display:inline-flex;align-items:center;gap:6px;font:inherit;text-decoration:none;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 16px;transition:border-color .15s}
+a.btn:hover{border-color:var(--accent)}a.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.danger{color:var(--danger);border-color:var(--danger-soft);background:var(--danger-soft)}
 button.small{padding:5px 12px;font-size:.85rem;border-radius:8px}
 
@@ -641,7 +643,7 @@ async function call(fn, ...args){
 }
 function saveToken(t){ try{ if(t) sessionStorage.setItem("leave.token", t); else sessionStorage.removeItem("leave.token"); }catch(e){} }
 function doLogout(silent){
-  const t=S.token; S.token=null; saveToken(null); S.staff=new Map(); S.myDoc=null; S.me=null; S.isHR=false; S.isOfficer=false; S.view="summary"; S.editStaff=null; S.delStaff=null; S.pwModal=null; S.resetFor=null; S.reqOpen=false; S.draft=null; S.confirmKey=null;
+  const t=S.token; S.token=null; saveToken(null); S.staff=new Map(); S.myDoc=null; S.me=null; S.isHR=false; S.isOfficer=false; S.view="summary"; S.editStaff=null; S.delStaff=null; S.exported=null; S.pwModal=null; S.resetFor=null; S.reqOpen=false; S.draft=null; S.confirmKey=null;
   if(t && !silent) gas("logout",[t]).catch(()=>{});
   render();
 }
@@ -657,7 +659,7 @@ function fyOptions(){
   $fy.innerHTML = list.map(f=>`<option value="${f}" ${f===S.fy?"selected":""}>${f}</option>`).join("");
 }
 function tabsHtml(){
-  const t = [["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["workcheck","เช็ควันทำงาน"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
+  const t = [["workcheck","เช็ควันทำงาน"],["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
   // ตัวเลขบนเมนู: รอพิจารณา = ใบลา · ยกเลิกวันลา = คำขอยกเลิกที่รอพิจารณา
   const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length, staff:sreqPending().length};
   return t.map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k||(S.view==="person"&&k==="summary")?'aria-current="page"':""}>${l}${cnt[k]?`<span class="tab-badge" aria-label="${cnt[k]} รายการ">${cnt[k]}</span>`:""}</button>`).join("");
@@ -828,7 +830,7 @@ function viewSummary(){
   const typeOpts = [["all","ทุกประเภท"],...Object.entries(S.config.types).map(([k,v])=>[k,v.label])].map(([k,l])=>`<option value="${esc(k)}" ${S.filterType===k?"selected":""}>${esc(l)}</option>`).join("");
   return `
   <div class="row"><div><h2>สรุปการลารายบุคคล ปีงบประมาณ ${S.fy}</h2><span class="muted">${thDate(fyRange(S.fy)[0])} – ${thDate(fyRange(S.fy)[1])} · หน่วยเป็นวันทำการ (ใช้ / สิทธิ์)</span></div>
-  <span class="spacer"></span><button data-act="csv">ส่งออกเป็นชีต</button><button class="primary" data-act="tab" data-v="record">+ บันทึกการลา</button></div>
+  <span class="spacer"></span><button data-act="csv">ส่งออกเป็นชีต</button><button data-act="pdf">ดาวน์โหลด .pdf</button><button class="primary" data-act="tab" data-v="record">+ บันทึกการลา</button></div>
   <div class="row">
     <input id="q" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน งาน" value="${esc(S.q)}" style="flex:1 1 240px">
     <select id="ftype">${typeOpts}</select>
@@ -1091,6 +1093,30 @@ function deleteModal(){
       ${n?`<div class="notice warn">${S.isHR?"":"เมื่อ HR อนุมัติ "}ประวัติการลา ${n} รายการของบุคคลนี้จะถูกลบไปด้วย และกู้คืนไม่ได้</div>`:`<div class="notice">บุคคลนี้ยังไม่มีประวัติการลา</div>`}</div>
     <div class="m-foot"><button type="button" class="ghost" data-act="cancel-del">ยกเลิก</button>${S.isHR?`<button type="button" class="del-strong icon-btn" id="confirmDel" data-act="del-staff" data-id="${esc(id)}">${ICON.trash}ลบถาวร</button>`:`<button type="button" class="del-strong icon-btn" id="confirmDel" data-act="req-del-staff" data-id="${esc(id)}">${ICON.trash}ส่งคำขอลบ</button>`}</div>
   </div></div>`;
+}
+
+// หลังส่งออกเป็นชีต: เปิดชีตไปแก้ไข แล้วดาวน์โหลด PDF จากชีตฉบับล่าสุด
+function exportModal(){
+  const x = S.exported; if(!x) return "";
+  return `<div class="overlay" data-act="overlay"><div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="xTitle">
+    <div class="m-head"><span class="badge">${ICON.edit}</span><h3 id="xTitle">ส่งออกเป็นชีตแล้ว</h3></div>
+    <div class="m-body"><p style="margin:0">สร้างชีต <b>${esc(x.sheet)}</b> ในไฟล์ Google Sheets ของระบบแล้ว</p>
+      <ol style="margin:0;padding-left:22px;line-height:1.9"><li>กด <b>เปิดชีตเพื่อแก้ไข</b> แล้วแก้ข้อมูลในชีตได้ตามต้องการ</li>
+        <li>กลับมาที่หน้านี้ แล้วกด <b>ดาวน์โหลด PDF</b> ไฟล์จะใช้ข้อมูลล่าสุดในชีต รวมสิ่งที่แก้ไขแล้ว</li></ol>
+      <div class="notice">กดส่งออกเป็นชีตครั้งถัดไปจะเขียนทับชีตนี้ ถ้าต้องการเก็บฉบับที่แก้ไว้ ให้ดาวน์โหลด PDF ก่อน</div></div>
+    <div class="m-foot"><button type="button" class="ghost" data-act="close-export">ปิด</button>
+      ${x.url?`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">เปิดชีตเพื่อแก้ไข</a>`:""}
+      <button type="button" class="primary" data-act="export-pdf">ดาวน์โหลด PDF</button></div>
+  </div></div>`;
+}
+async function downloadPdf(){
+  const x = S.exported; if(!x) return;
+  try{ const r = await call("exportPdf", x.sheet); if(!x.dialog) S.exported=null;
+    const bin = atob(r.b64), u8 = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], {type:"application/pdf"}));
+    const a = document.createElement("a"); a.href=url; a.download=r.file; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    toast(`ดาวน์โหลดแล้ว: ${r.file}`); }catch(e){}
 }
 
 function roleStatus(p){
@@ -1479,7 +1505,7 @@ function render(){
   }
   const $m = document.getElementById("modal");
   if(document.getElementById("s_name")) captureStaffForm();
-  const mh = S.pwModal ? pwModalHtml() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
+  const mh = S.pwModal ? pwModalHtml() : S.isHR && S.exported?.dialog ? exportModal() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
   if(S._mh !== mh){ $m.innerHTML = mh; S._mh = mh; }
   document.body.style.overflow = mh ? "hidden" : "";
   if(aid){ const el=document.getElementById(aid); if(el){ el.focus(); try{ if(sel!=null) el.setSelectionRange(sel,sel); }catch(e){} } }
@@ -1556,7 +1582,7 @@ document.addEventListener("click", async ev => {
   else if(a==="sreq-rj-cancel"){ S.sreqRj=null; render(); }
   else if(a==="ask-del-staff"){ captureStaffForm(); S.delStaff=id; render(); document.getElementById("confirmDel")?.focus(); }
   else if(a==="cancel-del"){ S.delStaff=null; render(); }
-  else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); } }
+  else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); } }
   else if(a==="edit-staff"){ const p=S.staff.get(id); S.editStaff={id,name:p.name||"",position:p.position||"",level:p.level||"",group:groupOf(p),section:p.section||"",ptype:p.ptype||"gov",role:p.role||"บุคลากร",cid:""}; render(); document.getElementById("s_name")?.focus(); }
   else if(a==="cancel-staff"){ S.editStaff=null; render(); }
   else if(a==="del-staff"){ const nm=S.staff.get(id)?.name||""; S.delStaff=null; if(S.editStaff?.id===id) S.editStaff=null; if(S.personId===id && S.view==="person") S.view="summary"; render();
@@ -1579,6 +1605,9 @@ document.addEventListener("click", async ev => {
   }
   else if(a==="del-hol"){ try{ await call("deleteHoliday", t.dataset.d); toast("ลบวันหยุดแล้ว"); }catch(e){} }
   else if(a==="csv"){ exportCsv(); }
+  else if(a==="pdf"){ if(await exportCsv(false)) downloadPdf(); }
+  else if(a==="close-export"){ S.exported=null; render(); }
+  else if(a==="export-pdf"){ downloadPdf(); }
 });
 document.addEventListener("focusin", ev => { if(PK[ev.target.id] && !SP.quiet){ SP.idx=0; ev.target.select(); spOpen("", ev.target.id); } });
 document.addEventListener("focusout", ev => {
@@ -1597,7 +1626,7 @@ document.addEventListener("keydown", ev => {
     if(ev.key==="Enter"){ ev.preventDefault(); if(open && SP.items[SP.idx]) spPick(SP.items[SP.idx]._id); return; }
     if(ev.key==="Escape" && open){ ev.preventDefault(); ev.stopPropagation(); spClose(); return; }
   }
- if(ev.key==="Escape" && S.tdp){ S.tdp=null; render(); return; } if(ev.key==="Escape" && (S.delStaff||S.editStaff||S.resetFor||S.pwModal)){ if(S.pwModal) S.pwModal=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); return; } if(ev.key==="Enter" && ev.target.matches("tr[data-act]")) ev.target.click(); });
+ if(ev.key==="Escape" && S.tdp){ S.tdp=null; render(); return; } if(ev.key==="Escape" && (S.exported||S.delStaff||S.editStaff||S.resetFor||S.pwModal)){ if(S.pwModal) S.pwModal=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); return; } if(ev.key==="Enter" && ev.target.matches("tr[data-act]")) ev.target.click(); });
 $fy.addEventListener("change", () => { S.fy = Number($fy.value); render(); });
 
 function readDraft(){
@@ -1777,15 +1806,18 @@ document.addEventListener("submit", async ev => {
   }
 });
 
-async function exportCsv(){
+// ชื่อชีตและไฟล์ PDF: บัญชีสรุปวันลาของบุคคล ปีงบ 2570
+const exportTitle = () => `บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}`;
+// dialog=false: ใช้กับปุ่ม ดาวน์โหลด .pdf (สร้างชีตแล้วดาวน์โหลดทันที ไม่เปิดกล่อง)
+async function exportCsv(dialog = true){
   const K=[["sick","ลาป่วย"],["personal","ลากิจ"],["vacation","ลาพักผ่อน"]];
   const rows=[["ปีงบประมาณ","ชื่อ-สกุล","ตำแหน่ง","ระดับ","กลุ่มงาน","งาน","ประเภท",
     ...K.flatMap(([,l])=>[`${l}:สิทธิ์ประจำปี`,`${l}:สะสมยกมา`,`${l}:รวมสิทธิ์`,`${l}:ลาปีนี้(ครั้ง)`,`${l}:ลาปีนี้(วัน)`,`${l}:คงเหลือ`,`${l}:ลาสะสมทุกปี(วัน)`]),"ลากิจฉุกเฉินปีนี้(ครั้ง)"]];
   for(const p of staffList()){ const b=balances(p,S.fy);
     rows.push([S.fy,p.name,p.position||"",p.level||"",groupOf(p),p.section||"",typeCfg(p).label,
       ...K.flatMap(([k])=>[b[k].annual,b[k].carry,b[k].quota,b[k].count,b[k].used,b[k].left,b[k].cum]),b.personal.emergency]); }
-  try{ const r = await call("exportSheet", `สรุปวันลา ปีงบ ${S.fy}`, rows);
-    toast(`ส่งออกแล้ว: ชีต "${r.sheet}" ในไฟล์ Google Sheets ของระบบ`); }catch(e){}
+  try{ const r = await call("exportSheet", exportTitle(), rows);
+    S.exported = {sheet:r.sheet, url:r.url||"", dialog}; render(); return true; }catch(e){ return false; }
 }
 
 // ---------- boot ----------
