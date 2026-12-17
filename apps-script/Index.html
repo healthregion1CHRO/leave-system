@@ -278,7 +278,7 @@ table.wc-grid{border-collapse:separate;border-spacing:0;font-size:.8rem;width:ma
 .wc-grid th.wc-today{background:var(--accent-soft);color:var(--accent)}
 .wc-grid th button{all:unset;cursor:pointer;display:block;width:100%}
 .wc-c{display:inline-grid;place-items:center;width:24px;height:22px;border-radius:6px;font-weight:600;font-size:.76rem}
-.wc-c.in{color:var(--ok)} .wc-c.k-sick{background:var(--sick-soft);color:var(--sick)} .wc-c.k-per{background:var(--per-soft);color:var(--per)}
+.wc-c.k-duty{background:var(--duty-soft);color:var(--duty)} .wc-c.in{color:var(--ok)} .wc-c.k-sick{background:var(--sick-soft);color:var(--sick)} .wc-c.k-per{background:var(--per-soft);color:var(--per)}
 .wc-c.k-vac{background:var(--vac-soft);color:var(--vac)} .wc-c.pend{outline:1.5px dashed var(--pend);outline-offset:-1px;background:transparent}
 .wc-c.half{background-image:linear-gradient(135deg,transparent 50%,var(--surface) 50%)}
 @media print{.wc-grid-wrap{max-height:none;overflow:visible}}
@@ -1520,6 +1520,9 @@ async function wcSetAtt(ids, d, on){
   catch(e){ keys.forEach((k,i)=>prev[i]?S.att.add(k):S.att.delete(k)); render();
     const msg=String((e&&e.message)||e); if(msg.indexOf("SESSION")>=0){ doLogout(true); toast(msg.replace(/^.*SESSION:\s*/,"")); } else toast("บันทึกการติ๊กไม่สำเร็จ: "+msg.replace(/^Error:\s*/,"")); }
 }
+// ไปราชการในวันนั้น (เฉพาะวันทำการ) · ใบลาที่อนุมัติแล้วมาก่อนไปราชการ
+function dutyOn(p, iso){ if(!isWorkDay(iso)) return null; const id=p._id||p.id; return (S.duty||[]).find(r=>r.staffId===id && r.start<=iso && iso<=r.end) || null; }
+const dutyFor = (p, iso, x) => (!x || x.pending) ? dutyOn(p, iso) : null;
 function wcStatusPill(x, future){
   if(!x) return future ? `<span class="pill neutral">ยังไม่ถึงวัน</span>` : "";
   const K=KINDS[x.l.kind]||{cls:"neutral",label:esc(x.l.kind||"ลา")}, h=halfTxt(x.l);
@@ -1528,21 +1531,21 @@ function wcStatusPill(x, future){
 function wcDayHtml(people){
   const day=S.wcDay||todayIso(), hol=(S.config.holidays||[]).find(h=>h.d===day), wd=parseD(day).getUTCDay(), future=day>todayIso();
   if(!isWorkDay(day)) return `<div class="panel empty"><h3>${thDate(day)} เป็นวันหยุด${hol?` · ${esc(hol.n)}`:wd===0||wd===6?" (เสาร์-อาทิตย์)":""}</h3><p>ไม่ต้องเช็ควันทำงาน · กด ‹ › เพื่อไปวันทำการก่อนหน้าหรือถัดไป</p></div>`;
-  const rows=people.map(p=>{ const x=leaveOn(p, day), can=canTick(day,x); return {p, x, can, on:can&&isTicked(p,day)}; });
-  const cnt={all:rows.length, work:0, none:0, leave:0, pend:0};
-  for(const r of rows){ if(r.on) cnt.work++; else if(r.can && !r.x) cnt.none++; if(r.x && !r.x.pending) cnt.leave++; if(r.x && r.x.pending) cnt.pend++; }
+  const rows=people.map(p=>{ const x0=leaveOn(p, day), du=dutyFor(p, day, x0), x=du?null:x0, can=!du&&canTick(day,x); return {p, x, du, can, on:can&&isTicked(p,day)}; });
+  const cnt={all:rows.length, work:0, none:0, leave:0, pend:0, duty:0};
+  for(const r of rows){ if(r.du){ cnt.duty++; cnt.work++; continue; } if(r.on) cnt.work++; else if(r.can && !r.x) cnt.none++; if(r.x && !r.x.pending) cnt.leave++; if(r.x && r.x.pending) cnt.pend++; }
   const f=S.wcShow||"all";
-  const shown=rows.filter(r=>f==="all"||(f==="work"?r.on:f==="none"?!r.on&&r.can&&!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
+  const shown=rows.filter(r=>f==="all"||(f==="work"?r.on||r.du:f==="duty"?r.du:f==="none"?!r.on&&r.can&&!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
   const tile=(k,cls,lbl,n,sub)=>`<button type="button" class="stat ${cls} cx-tile ${f===k?"on":""}" data-act="wc-show" data-k="${k}" aria-pressed="${f===k}"><span class="lbl"><i></i>${lbl}</span><span class="val">${n}<small>คน</small></span>${sub?`<span class="lc-tsub">${sub}</span>`:""}</button>`;
   const name=p=>S.isHR?`<button class="linklike" data-act="person" data-id="${esc(p._id)}">${esc(p.name)}</button>`:`<b>${esc(p.name)}</b>`;
   const todo=shown.filter(r=>r.can&&!r.on&&!r.x).map(r=>r.p._id), done=shown.filter(r=>r.on).map(r=>r.p._id);
   const tickBtn=r=>!r.can?"":`<button type="button" class="wc-tickbtn ${r.on?"on":""}" data-act="wc-tick" data-s="${esc(r.p._id)}" data-d="${day}" aria-pressed="${r.on}">${r.on?"✓ มาทำงาน":"ยังไม่เช็ค"}</button>`;
-  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน (ติ๊กแล้ว)",cnt.work)}${tile("none","all","ยังไม่เช็ค",cnt.none)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave)}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
+  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน (ติ๊ก + ไปราชการ)",cnt.work)}${tile("duty","all","ไปราชการ",cnt.duty)}${tile("none","all","ยังไม่เช็ค",cnt.none)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave)}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
   ${future?`<div class="notice">ยังไม่ถึงวันที่ ${thDate(day)} · ติ๊กมาทำงานได้เมื่อถึงวันแล้ว</div>`:`<div class="row" style="gap:8px">${todo.length?`<button type="button" class="primary small" data-act="wc-tick-all" data-d="${day}" data-ids="${esc(todo.join(","))}">✓ ติ๊กมาทำงานทุกคนที่ยังไม่เช็ค (${todo.length} คน)</button>`:""}${done.length?`<button type="button" class="ghost small" data-act="wc-untick-all" data-d="${day}" data-ids="${esc(done.join(","))}">เอาติ๊กออกทั้งหมด (${done.length} คน)</button>`:""}<span class="muted" style="font-size:.85rem">กดปุ่มในคอลัมน์ "เช็ค" เพื่อติ๊ก/เอาติ๊กออกทีละคน</span></div>`}
-  ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>เช็ค ${thDate(day)}</th><th>การลา</th><th>ช่วงวันลา</th></tr></thead><tbody>
+  ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>เช็ค ${thDate(day)}</th><th>การลา / ไปราชการ</th><th>ช่วงวันที่</th></tr></thead><tbody>
     ${shown.map((r,i)=>`<tr class="${r.x&&!r.x.pending&&!r.can?"wc-off":""}"><td class="no">${i+1}</td><td>${name(r.p)}<br><small class="muted">${esc(posLine(r.p)||"-")}</small></td>
-      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${tickBtn(r)||(future&&!r.x?wcStatusPill(null,true):'<span class="muted">-</span>')}</td><td>${r.x?wcStatusPill(r.x):'<span class="muted">-</span>'}</td>
-      <td>${r.x?`${thDate(r.x.l.start)}${r.x.l.end!==r.x.l.start?" – "+thDate(r.x.l.end):""} <small class="muted">(${fmtN(r.x.l.days)} วัน)</small>`:'<span class="muted">-</span>'}</td></tr>`).join("")}
+      <td><small>${esc(groupOf(r.p)||"-")}${r.p.section?"<br>"+esc(r.p.section):""}</small></td><td>${r.du?'<span class="pill k-duty">ไปราชการ · นับมาทำงาน</span>':tickBtn(r)||(future&&!r.x?wcStatusPill(null,true):'<span class="muted">-</span>')}</td><td>${r.du?`<span class="pill k-duty">ไปราชการ</span> <small class="muted">${esc(r.du.place)}</small>`:r.x?wcStatusPill(r.x):'<span class="muted">-</span>'}</td>
+      <td>${r.du?`${dutyRange(r.du)} <small class="muted">(${fmtN(workingDays(r.du.start,r.du.end,"full"))} วัน)</small>`:r.x?`${thDate(r.x.l.start)}${r.x.l.end!==r.x.l.start?" – "+thDate(r.x.l.end):""} <small class="muted">(${fmtN(r.x.l.days)} วัน)</small>`:'<span class="muted">-</span>'}</td></tr>`).join("")}
   </tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
 }
 function wcMonthHtml(people){
@@ -1552,12 +1555,15 @@ function wcMonthHtml(people){
   const inMonth=(l)=>{ const ds=leaveWorkDates(l), im=ds.filter(d=>d>=from&&d<=to); return !im.length?0:im.length===ds.length?Number(l.days||0):Math.min(im.length,Number(l.days||0)); };
   const rows=people.map(p=>{ const lv=(p.leaves||[]).reduce((s,l)=>s+inMonth(l),0), pd=(p.pending||[]).reduce((s,l)=>s+inMonth(l),0);
     const by={}; for(const l of p.leaves||[]){ const v=inMonth(l); if(v) by[l.kind]=(by[l.kind]||0)+v; }
-    let work=0, todo=0; for(const d of wdays){ if(d>today) break; const r=leaveOn(p,d); if(canTick(d,r) && isTicked(p,d)) work+=tickVal(r); else if(!r) todo++; }
-    return {p, lv, pd, by, work, todo}; });
+    // ไปราชการ: นับทุกวันทำการในเดือน · มาทำงานนับเฉพาะวันที่ผ่านมาแล้ว
+    let work=0, todo=0, duty=0; for(const d of wdays){ const r=leaveOn(p,d);
+      if(dutyFor(p,d,r)){ duty++; if(d<=today) work++; continue; }
+      if(d>today) continue; if(canTick(d,r) && isTicked(p,d)) work+=tickVal(r); else if(!r) todo++; }
+    return {p, lv, pd, by, work, todo, duty}; });
   const cell=v=>v?`<td class="num">${fmtN(v)}</td>`:`<td class="num muted">-</td>`;
   return `<p class="muted">${TH_MONTHS_FULL[m-1]} ${y+543} มีวันทำการ <b>${nWork}</b> วัน (ผ่านมาแล้ว ${nPast} วัน · ไม่รวมเสาร์-อาทิตย์และวันหยุดราชการ)</p>
-  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">มาทำงาน (ติ๊ก)</th><th class="num">ยังไม่เช็ค</th><th class="num">รอพิจารณา</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td><td class="num"><b>${fmtN(r.work)}</b></td>${cell(r.todo)}${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
+  <div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน</th><th class="num">วันทำการ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาพักผ่อน</th><th class="num">รวมลา</th><th class="num">ไปราชการ</th><th class="num">มาทำงาน (ติ๊ก + ไปราชการ)</th><th class="num">ยังไม่เช็ค</th><th class="num">รอพิจารณา</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><td class="no">${i+1}</td><td>${esc(r.p.name)}</td><td><small>${esc(groupOf(r.p)||"-")}</small></td><td class="num">${nWork}</td>${cell(r.by.sick)}${cell(r.by.personal)}${cell(r.by.vacation)}<td class="num"><b>${fmtN(r.lv)}</b></td>${cell(r.duty)}<td class="num"><b>${fmtN(r.work)}</b></td>${cell(r.todo)}${r.pd?`<td class="num"><span class="pill wc-pend">${fmtN(r.pd)}</span></td>`:`<td class="num muted">-</td>`}</tr>`).join("")}
   </tbody></table></div>`;
 }
 // ตารางประจำเดือน: แถว = บุคลากร · คอลัมน์ = วันที่ · กดช่องเพื่อติ๊ก/เอาติ๊กออก
@@ -1571,7 +1577,9 @@ function wcGridHtml(people){
   const body=people.map(p=>{ let lv=0, pd=0, wk=0;
     const cells=days.map(x=>{
       if(!x.work) return `<td class="wc-d wc-h"></td>`;
-      const r=leaveOn(p, x.iso), can=canTick(x.iso, r), on=can && isTicked(p, x.iso);
+      const r=leaveOn(p, x.iso), du=dutyFor(p, x.iso, r);
+      if(du){ wk++; const tp=`ไปราชการ · ${esc(du.place)} (นับมาทำงาน)`; return `<td class="wc-d" title="${tp}"><span class="wc-c k-duty" aria-label="${tp}">ร</span></td>`; }
+      const can=canTick(x.iso, r), on=can && isTicked(p, x.iso);
       let code="", tip="";
       if(r){ const half=!!halfTxt(r.l), v=half?0.5:1, K=KINDS[r.l.kind]||{cls:"",label:"ลา"};
         if(r.pending) pd+=v; else lv+=v;
@@ -1585,7 +1593,7 @@ function wcGridHtml(people){
     }).join("");
     return `<tr><th class="wc-name" scope="row">${esc(p.name)}</th>${cells}
       <td class="wc-tot t1">${lv?`<b>${fmtN(lv)}</b>`:`<span class="muted">-</span>`}</td><td class="wc-tot t2"><b>${nPast?fmtN(wk):"-"}</b></td><td class="wc-tot t3">${pd?`<span class="pill wc-pend">${fmtN(pd)}</span>`:`<span class="muted">-</span>`}</td></tr>`; }).join("");
-  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน (ติ๊กแล้ว)</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-sw"></span>เสาร์-อาทิตย์/วันหยุด</span></div>
+  return `<div class="wc-legend"><span><span class="wc-c in">✓</span>มาทำงาน (ติ๊กแล้ว)</span><span><span class="wc-c k-sick">ป</span>ลาป่วย</span><span><span class="wc-c k-per">ก</span>ลากิจส่วนตัว</span><span><span class="wc-c k-vac">พ</span>ลาพักผ่อน</span><span><span class="wc-c k-duty">ร</span>ไปราชการ (นับมาทำงาน)</span><span><span class="wc-c k-sick half">ป½</span>ลาครึ่งวัน</span><span><span class="wc-c k-per pend">ก</span>ใบลารอพิจารณา (ยังไม่นับ)</span><span><span class="wc-c wc-sw"></span>เสาร์-อาทิตย์/วันหยุด</span></div>
   <div class="wc-legend"><span>วันทำการ <b>${nWork}</b> วัน (ผ่านมาแล้ว ${nPast} วัน) · <b>กดช่องเพื่อติ๊กมาทำงาน กดซ้ำเพื่อเอาออก</b> · ช่องว่าง = ยังไม่เช็คหรือยังไม่ถึงวัน · กดเลขวันที่เพื่อดูรายวันและติ๊กทั้งวัน</span></div>
   ${people.length?`<div class="wc-grid-wrap"><table class="wc-grid"><thead><tr><th class="wc-name">ชื่อ-สกุล</th>${head}<th class="wc-tot t1">ลา<small>(วัน)</small></th><th class="wc-tot t2">มาทำงาน<small>(ติ๊ก)</small></th><th class="wc-tot t3">รอ<small>พิจารณา</small></th></tr></thead><tbody>${body}</tbody></table></div>`:`<p class="muted">ไม่มีรายการ</p>`}`;
 }
@@ -1623,7 +1631,17 @@ function mineHtml(p){
   <span class="muted">ปีงบประมาณ ${S.fy} (${thDate(fyRange(S.fy)[0])} – ${thDate(fyRange(S.fy)[1])}) · หน่วยเป็นวันทำการ</span>
   ${balanceCards(p, S.fy)}
   <h3>รายการลา</h3>${leaveTable(p, S.fy, false)}
+  ${myDutyHtml(p)}
   <p class="muted" style="font-size:.85rem">${lk?"การยื่นใบลา ถอนใบลา และขอยกเลิกวันลา ให้ติดต่อเจ้าหน้าที่ HR เป็นผู้บันทึก":"ใบลาที่ยื่นจะนับเป็นวันลาเมื่อ HR อนุมัติ · ใบลาที่ยังรอพิจารณาถอนได้ · วันลาที่อนุมัติแล้วกด “ขอยกเลิกวันลา” ได้"} · หากข้อมูลไม่ตรงกับใบลา โปรดติดต่อเจ้าหน้าที่ HR</p>`;
+}
+// ไปราชการของฉัน (ดูอย่างเดียว · HR/อำนวยการเป็นผู้บันทึก)
+function myDutyHtml(p){
+  const [fs,fe]=fyRange(S.fy), id=p._id||p.id;
+  const ls=(S.duty||[]).filter(r=>r.staffId===id && r.start<=fe && r.end>=fs).sort((a,b)=>b.start.localeCompare(a.start));
+  if(!ls.length) return "";
+  return `<h3>ไปราชการของฉัน</h3><div class="tbl-wrap"><table><thead><tr><th>ตั้งแต่ – ถึง</th><th>สถานที่</th><th>เรื่อง / เลขที่</th></tr></thead><tbody>
+    ${ls.map(r=>`<tr><td>${dutyRange(r)} <small class="muted">(${fmtN(workingDays(r.start,r.end,"full"))} วัน)</small></td><td style="white-space:normal">${esc(r.place)}</td><td style="white-space:normal">${esc(r.subject||"-")}${r.docNo?`<br><small class="muted">${esc(r.docNo)}</small>`:""}</td></tr>`).join("")}
+  </tbody></table></div><p class="muted" style="font-size:.85rem">ไปราชการนับเป็นวันทำงาน ไม่หักวันลา · บันทึกโดยเจ้าหน้าที่ HR หรืออำนวยการ</p>`;
 }
 // ฟอร์มยื่นใบลาของบุคลากร (ใช้ id ช่องเดียวกับหน้าบันทึกการลาของ HR เพื่อใช้ readDraft/refreshCalc ร่วมกัน)
 function requestFormHtml(p){

@@ -327,6 +327,32 @@
       await duPick('บานเย็น'); await setv('#du_start_txt', '05/01/2570'); await setv('#du_end_txt', '05/01/2570'); $('#dutyForm').requestSubmit(); await wait(200);
       ok('duty: no place → message, nothing saved', dutyRows().length === 2 && /สถานที่/.test($('#toast').textContent), $('#toast').textContent);
       await click('[data-act="du-unpick"]');
+      // ไปราชการในเช็ควันทำงาน: กิตติ 4–7 ธ.ค. 2569 (ศ.–จ. คร่อมเสาร์-อาทิตย์) · บานเย็น 3 พ.ย. 2569 (ชนวันลาป่วยที่อนุมัติ)
+      const duAdd = async (name, a, b, place) => { await duPick(name); await setv('#du_start_txt', a); await setv('#du_end_txt', b); await setv('#du_place', place, 'input'); $('#dutyForm').requestSubmit(); await wait(250); };
+      await duAdd('กิตติ', '04/12/2569', '07/12/2569', 'ทดสอบคร่อมเสาร์');
+      ok('duty over weekend counts 2 working days', /ทดสอบคร่อมเสาร์/.test(text()) && [...document.querySelectorAll('#app tbody tr')].some(tr => /ทดสอบคร่อมเสาร์/.test(tr.innerText) && /\(2 วัน\)/.test(tr.innerText)));
+      await duAdd('บานเย็น', '03/11/2569', '03/11/2569', 'ชนวันลา');
+      await click('[data-act="tab"][data-v="workcheck"]');
+      await click('[data-act="wc-mode"][data-m="day"]');
+      const wcRow = n => ([...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n)) || {}).innerText || '';
+      await setv('#wc_d_txt', '04/12/2569'); await wait(120);
+      ok('day view: duty person shows ไปราชการ, no tick button', /ไปราชการ/.test(wcRow('กิตติ')) && /ทดสอบคร่อมเสาร์/.test(wcRow('กิตติ')) && !/ยังไม่เช็ค|ยังไม่ติ๊ก/.test(wcRow('กิตติ')), wcRow('กิตติ'));
+      ok('day view: duty tile counts 1', /ไปราชการ\s*1/.test(($('.lc-stats') || {}).innerText || ''), ($('.lc-stats') || {}).innerText);
+      await setv('#wc_d_txt', '07/12/2569'); await wait(120);
+      ok('day view: Monday after weekend still ไปราชการ', /ไปราชการ/.test(wcRow('กิตติ')), wcRow('กิตติ'));
+      await setv('#wc_d_txt', '03/11/2569'); await wait(120);
+      ok('day view: approved leave wins over duty', /ลาป่วย/.test(wcRow('บานเย็น')) && !/ไปราชการ/.test(wcRow('บานเย็น')), wcRow('บานเย็น'));
+      await setv('#wc_d_txt', '07/12/2569'); await wait(120);
+      await click('[data-act="wc-mode"][data-m="grid"]');
+      const gRow = [...document.querySelectorAll('.wc-grid tbody tr')].find(tr => tr.innerText.includes('กิตติ'));
+      const gCells = gRow ? [...gRow.querySelectorAll('td.wc-d')] : [];
+      ok('grid: ร on 4 and 7 Dec only (not Sat/Sun)', gCells.length === 31 && /ร/.test(gCells[3].innerText) && /ร/.test(gCells[6].innerText) && !gCells[4].innerText.trim() && !gCells[5].innerText.trim(), gCells.map(c => c.innerText.trim()).join('|'));
+      await click('[data-act="wc-mode"][data-m="month"]');
+      const mHead = [...document.querySelectorAll('#app thead th')].map(th => th.innerText.trim());
+      const mCells = ([...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes('กิตติ')) || { children: [] }).children;
+      const wi = mHead.findIndex(h => /มาทำงาน/.test(h)), di = mHead.findIndex(h => /ไปราชการ/.test(h));
+      ok('month: ไปราชการ column ≥ 2 (4 + 7 Dec) and counted in มาทำงาน', di > 0 && mCells[di] && Number(mCells[di].innerText.trim()) >= 2 && Number(mCells[wi].innerText.trim()) >= 2, mHead.join('|') + ' :: ' + [...mCells].map(c => c.innerText.trim()).join('|'));
+      await click('[data-act="wc-mode"][data-m="day"]');
 
       // change own password via modal
       await click('[data-act="pw-open"]');
@@ -340,6 +366,7 @@
       await login('บานเย็น แสงแก้ว', ST_CID);
       if ($('#pwForm')) await click('[data-act="pw-close"]');
       ok('staff sees own leave only', /บานเย็น/.test(text()) && !/กิตติ/.test(text()) && /ลาป่วย/.test(text()));
+      ok('staff sees own ไปราชการ (view only)', /ไปราชการของฉัน/.test(text()) && /ชนวันลา/.test(text()) && !/ทดสอบคร่อมเสาร์/.test(text()) && !$('[data-act="duty-edit"]'));
       ok('staff sees cancelled leave, no HR buttons', !!$('tr.cancelled') && !$('[data-k^="rst:"]') && !$('[data-act="rv"]') && !$('[data-k^="del:"]'));
       ok('staff has no cancel menu', $('#tabs').hidden && !/ยกเลิกวันลา ปีงบประมาณ/.test($('#app').innerText));
       // ค่าเริ่มต้น: ล็อกปุ่มของบุคลากร → ปุ่มสีเทา กดไม่ได้
@@ -416,7 +443,7 @@
       const tabs = [...document.querySelectorAll('#tabs [data-act="tab"]')].map(b => b.dataset.v);
       ok('officer tabs = workcheck + duty + staff + mine', JSON.stringify(tabs) === '["workcheck","duty","staff","mine"]', JSON.stringify(tabs));
       await click('[data-act="tab"][data-v="duty"]');
-      ok('officer opens ไปราชการ: existing row shown, row of deleted person skipped', !!$('#dutyForm') && document.querySelectorAll('#app [data-act="duty-edit"]').length === 1 && !/คนที่ถูกลบแล้ว/.test(text()), document.querySelectorAll('#app [data-act="duty-edit"]').length);
+      ok('officer opens ไปราชการ: existing row shown, row of deleted person skipped', !!$('#dutyForm') && document.querySelectorAll('#app [data-act="duty-edit"]').length === 3 && !/คนที่ถูกลบแล้ว/.test(text()), document.querySelectorAll('#app [data-act="duty-edit"]').length);
       await click('[data-act="tab"][data-v="workcheck"]');
       ok('officer header label', /เจ้าหน้าที่อำนวยการ/.test($('#userbox').innerText));
       await setv('#wc_d_txt', '02/02/2570'); await wait(120);
@@ -430,7 +457,7 @@
       await click('[data-act="wc-nav"][data-d="1"]');
       ok('next workday skips to Monday', $('#wc_d_txt').value === '08/02/2570', $('#wc_d_txt').value);
       await click('[data-act="wc-mode"][data-m="month"]');
-      ok('month summary lists days', /วันทำการ/.test($('#app').innerText) && /มาทำงาน \(ติ๊ก\)/.test($('#app').innerText));
+      ok('month summary lists days', /วันทำการ/.test($('#app').innerText) && /มาทำงาน \(ติ๊ก \+ ไปราชการ\)/.test($('#app').innerText));
       await setv('#wc_q', 'บานเย็น', 'input');
       ok('search filters month table', document.querySelectorAll('#app tbody tr').length === 1);
       await setv('#wc_q', '', 'input');
@@ -457,7 +484,7 @@
       ok('grid: weekend cell not tickable', !$(`.wc-grid [data-act="wc-tick"][data-d="2026-12-05"]`));
       await click('[data-act="wc-goday"][data-d="2026-12-01"]');
       await click('[data-act="wc-tick-all"]'); await wait(150);
-      ok('day: tick all writes every unchecked person', att().filter(r => r[2] === '2026-12-01').length >= 3 && /มาทำงาน \(ติ๊กแล้ว\)/.test(text()), att().length);
+      ok('day: tick all writes every unchecked person', att().filter(r => r[2] === '2026-12-01').length >= 3 && /มาทำงาน \(ติ๊ก \+ ไปราชการ\)/.test(text()), att().length);
       await click('[data-act="wc-untick-all"]'); await wait(150);
       ok('day: untick all clears the day', !att().some(r => r[2] === '2026-12-01'));
       // อำนวยการ: ขอเพิ่ม/ขอลบ → HR อนุมัติ
