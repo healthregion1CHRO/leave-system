@@ -146,7 +146,7 @@ h3{font-family:var(--f-display);font-size:1.05rem;margin:0}
 .stat .val{font-family:var(--f-display);font-size:1.9rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums;position:relative;z-index:1}
 .stat .val small{font-family:var(--f-body);font-size:.85rem;font-weight:400;color:var(--muted);margin-left:4px}
 .stat.sick{--c:var(--sick);--c-soft:var(--sick-soft)} .stat.per{--c:var(--per-bar);--c-soft:var(--per-soft)}
-.stat.vac{--c:var(--vac);--c-soft:var(--vac-soft)} .stat.all{--c:var(--accent);--c-soft:var(--accent-soft)}
+.stat.vac{--c:var(--vac);--c-soft:var(--vac-soft)} .stat.duty{--c:var(--duty);--c-soft:var(--duty-soft)} .stat.all{--c:var(--accent);--c-soft:var(--accent-soft)}
 
 /* tables */
 .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);box-shadow:var(--shadow)}
@@ -1265,7 +1265,7 @@ const dutyRange = r => `${thDate(r.start)}${r.end!==r.start?" – "+thDate(r.end
 function viewDuty(){
   const d=dutyDraft(), [fs,fe]=fyRange(S.fy), q=(S.dutyQ||"").trim().toLowerCase();
   const nDays = d.start && d.end && d.end>=d.start ? workingDays(d.start, d.end, "full") : 0;
-  const chips = d.staffIds.map(id=>S.staff.get(id)).filter(Boolean).map((p,i)=>`<span class="du-chip">${esc(p.name)}<button type="button" data-act="du-unpick" data-id="${esc(d.staffIds[i])}" aria-label="เอา ${esc(p.name)} ออก">✕</button></span>`).join("");
+  const chips = d.staffIds.map(id=>S.staff.get(id)).filter(Boolean).map(p=>`<span class="du-chip">${esc(p.name)}<button type="button" data-act="du-unpick" data-id="${esc(p._id||p.id)}" aria-label="เอา ${esc(p.name)} ออก">✕</button></span>`).join("");
   const rows = (S.duty||[]).filter(r=>r.start<=fe && r.end>=fs && S.staff.get(r.staffId))
     .map(r=>({...r, p:S.staff.get(r.staffId)}))
     .filter(r=>!q || `${r.p.name} ${r.place} ${r.subject} ${r.docNo}`.toLowerCase().includes(q))
@@ -1533,14 +1533,14 @@ function wcDayHtml(people){
   if(!isWorkDay(day)) return `<div class="panel empty"><h3>${thDate(day)} เป็นวันหยุด${hol?` · ${esc(hol.n)}`:wd===0||wd===6?" (เสาร์-อาทิตย์)":""}</h3><p>ไม่ต้องเช็ควันทำงาน · กด ‹ › เพื่อไปวันทำการก่อนหน้าหรือถัดไป</p></div>`;
   const rows=people.map(p=>{ const x0=leaveOn(p, day), du=dutyFor(p, day, x0), x=du?null:x0, can=!du&&canTick(day,x); return {p, x, du, can, on:can&&isTicked(p,day)}; });
   const cnt={all:rows.length, work:0, none:0, leave:0, pend:0, duty:0};
-  for(const r of rows){ if(r.du){ cnt.duty++; cnt.work++; continue; } if(r.on) cnt.work++; else if(r.can && !r.x) cnt.none++; if(r.x && !r.x.pending) cnt.leave++; if(r.x && r.x.pending) cnt.pend++; }
+  for(const r of rows){ if(r.du){ cnt.duty++; if(!future) cnt.work++; continue; } if(r.on) cnt.work++; else if(r.can && !r.x) cnt.none++; if(r.x && !r.x.pending) cnt.leave++; if(r.x && r.x.pending) cnt.pend++; }
   const f=S.wcShow||"all";
-  const shown=rows.filter(r=>f==="all"||(f==="work"?r.on||r.du:f==="duty"?r.du:f==="none"?!r.on&&r.can&&!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
+  const shown=rows.filter(r=>f==="all"||(f==="work"?r.on||(r.du&&!future):f==="duty"?r.du:f==="none"?!r.on&&r.can&&!r.x:f==="leave"?r.x&&!r.x.pending:r.x&&r.x.pending));
   const tile=(k,cls,lbl,n,sub)=>`<button type="button" class="stat ${cls} cx-tile ${f===k?"on":""}" data-act="wc-show" data-k="${k}" aria-pressed="${f===k}"><span class="lbl"><i></i>${lbl}</span><span class="val">${n}<small>คน</small></span>${sub?`<span class="lc-tsub">${sub}</span>`:""}</button>`;
   const name=p=>S.isHR?`<button class="linklike" data-act="person" data-id="${esc(p._id)}">${esc(p.name)}</button>`:`<b>${esc(p.name)}</b>`;
   const todo=shown.filter(r=>r.can&&!r.on&&!r.x).map(r=>r.p._id), done=shown.filter(r=>r.on).map(r=>r.p._id);
   const tickBtn=r=>!r.can?"":`<button type="button" class="wc-tickbtn ${r.on?"on":""}" data-act="wc-tick" data-s="${esc(r.p._id)}" data-d="${day}" aria-pressed="${r.on}">${r.on?"✓ มาทำงาน":"ยังไม่เช็ค"}</button>`;
-  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน (ติ๊ก + ไปราชการ)",cnt.work)}${tile("duty","all","ไปราชการ",cnt.duty)}${tile("none","all","ยังไม่เช็ค",cnt.none)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave)}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
+  return `<div class="stats lc-stats">${tile("all","all","บุคลากรทั้งหมด",cnt.all)}${tile("work","vac","มาทำงาน (ติ๊ก + ไปราชการ)",cnt.work)}${tile("duty","duty","ไปราชการ",cnt.duty)}${tile("none","all","ยังไม่เช็ค",cnt.none)}${tile("leave","sick","ลา (อนุมัติแล้ว)",cnt.leave)}${tile("pend","per","ใบลารอพิจารณา",cnt.pend)}</div>
   ${future?`<div class="notice">ยังไม่ถึงวันที่ ${thDate(day)} · ติ๊กมาทำงานได้เมื่อถึงวันแล้ว</div>`:`<div class="row" style="gap:8px">${todo.length?`<button type="button" class="primary small" data-act="wc-tick-all" data-d="${day}" data-ids="${esc(todo.join(","))}">✓ ติ๊กมาทำงานทุกคนที่ยังไม่เช็ค (${todo.length} คน)</button>`:""}${done.length?`<button type="button" class="ghost small" data-act="wc-untick-all" data-d="${day}" data-ids="${esc(done.join(","))}">เอาติ๊กออกทั้งหมด (${done.length} คน)</button>`:""}<span class="muted" style="font-size:.85rem">กดปุ่มในคอลัมน์ "เช็ค" เพื่อติ๊ก/เอาติ๊กออกทีละคน</span></div>`}
   ${shown.length?`<div class="tbl-wrap"><table><thead><tr><th class="no">ที่</th><th>ชื่อ-สกุล</th><th>กลุ่มงาน/งาน</th><th>เช็ค ${thDate(day)}</th><th>การลา / ไปราชการ</th><th>ช่วงวันที่</th></tr></thead><tbody>
     ${shown.map((r,i)=>`<tr class="${r.x&&!r.x.pending&&!r.can?"wc-off":""}"><td class="no">${i+1}</td><td>${name(r.p)}<br><small class="muted">${esc(posLine(r.p)||"-")}</small></td>
@@ -1578,7 +1578,7 @@ function wcGridHtml(people){
     const cells=days.map(x=>{
       if(!x.work) return `<td class="wc-d wc-h"></td>`;
       const r=leaveOn(p, x.iso), du=dutyFor(p, x.iso, r);
-      if(du){ wk++; const tp=`ไปราชการ · ${esc(du.place)} (นับมาทำงาน)`; return `<td class="wc-d" title="${tp}"><span class="wc-c k-duty" aria-label="${tp}">ร</span></td>`; }
+      if(du){ if(x.iso<=today) wk++; const tp=`ไปราชการ · ${esc(du.place)} (นับมาทำงาน)`; return `<td class="wc-d" title="${tp}"><span class="wc-c k-duty" aria-label="${tp}">ร</span></td>`; }
       const can=canTick(x.iso, r), on=can && isTicked(p, x.iso);
       let code="", tip="";
       if(r){ const half=!!halfTxt(r.l), v=half?0.5:1, K=KINDS[r.l.kind]||{cls:"",label:"ลา"};

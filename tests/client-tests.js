@@ -332,6 +332,21 @@
       await duAdd('กิตติ', '04/12/2569', '07/12/2569', 'ทดสอบคร่อมเสาร์');
       ok('duty over weekend counts 2 working days', /ทดสอบคร่อมเสาร์/.test(text()) && [...document.querySelectorAll('#app tbody tr')].some(tr => /ทดสอบคร่อมเสาร์/.test(tr.innerText) && /\(2 วัน\)/.test(tr.innerText)));
       await duAdd('บานเย็น', '03/11/2569', '03/11/2569', 'ชนวันลา');
+      await duAdd('กิตติ', '28/12/2569', '29/12/2569', 'ทดสอบวันอนาคต');
+      // chip ✕ ต้องลบคนที่แสดงบนชิป แม้มี id ของคนที่ถูกลบไปแล้วค้างในฟอร์ม
+      const TT = A.login('ทดสอบ ผู้ดูแล', HR_CID).token;
+      A.saveStaff(TT, { name: 'นายชั่วคราว ลบทิ้ง', group: 'กลุ่มงานอำนวยการ', ptype: 'gov', cid: cid('320050077777') });
+      const tmpId = A.login('ทดสอบ ผู้ดูแล', HR_CID) && m.ss.getSheetByName('บุคลากร')._s.rows.find(r => r.includes('นายชั่วคราว ลบทิ้ง'))[0];
+      await duAdd('บานเย็น', '06/01/2570', '06/01/2570', 'แถวทิ้ง'); // โหลดข้อมูลใหม่ → เห็นคนชั่วคราว
+      await duPick('ชั่วคราว'); await duPick('บานเย็น'); await duPick('กิตติ');
+      A.deleteStaff(TT, tmpId);
+      const throwRow = [...document.querySelectorAll('#app tbody tr')].find(tr => /แถวทิ้ง/.test(tr.innerText));
+      await click(throwRow.querySelector('[data-act="duty-del"]')); await click('[data-act="duty-del-ok"]'); await wait(200); // โหลดข้อมูลใหม่ → คนชั่วคราวหายไป
+      const chipBtn = [...document.querySelectorAll('[data-act="du-unpick"]')].find(b => /บานเย็น/.test(b.parentNode.textContent));
+      await click(chipBtn);
+      const chipNames = [...document.querySelectorAll('.du-chip')].map(c => c.textContent);
+      ok('duty: chip ✕ removes the person shown', !chipNames.some(t => /บานเย็น/.test(t)) && chipNames.some(t => /กิตติ/.test(t)), chipNames.join('|'));
+      await click('[data-act="du-reset"]');
       await click('[data-act="tab"][data-v="workcheck"]');
       await click('[data-act="wc-mode"][data-m="day"]');
       const wcRow = n => ([...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes(n)) || {}).innerText || '';
@@ -347,12 +362,18 @@
       const gRow = [...document.querySelectorAll('.wc-grid tbody tr')].find(tr => tr.innerText.includes('กิตติ'));
       const gCells = gRow ? [...gRow.querySelectorAll('td.wc-d')] : [];
       ok('grid: ร on 4 and 7 Dec only (not Sat/Sun)', gCells.length === 31 && /ร/.test(gCells[3].innerText) && /ร/.test(gCells[6].innerText) && !gCells[4].innerText.trim() && !gCells[5].innerText.trim(), gCells.map(c => c.innerText.trim()).join('|'));
+      const gT2 = gRow ? gRow.querySelector('td.wc-tot.t2').innerText.trim() : '';
       await click('[data-act="wc-mode"][data-m="month"]');
       const mHead = [...document.querySelectorAll('#app thead th')].map(th => th.innerText.trim());
       const mCells = ([...document.querySelectorAll('#app tbody tr')].find(tr => tr.innerText.includes('กิตติ')) || { children: [] }).children;
       const wi = mHead.findIndex(h => /มาทำงาน/.test(h)), di = mHead.findIndex(h => /ไปราชการ/.test(h));
       ok('month: ไปราชการ column ≥ 2 (4 + 7 Dec) and counted in มาทำงาน', di > 0 && mCells[di] && Number(mCells[di].innerText.trim()) >= 2 && Number(mCells[wi].innerText.trim()) >= 2, mHead.join('|') + ' :: ' + [...mCells].map(c => c.innerText.trim()).join('|'));
+      ok('grid มาทำงาน total = month มาทำงาน (future duty days not counted yet)', gT2 === mCells[wi].innerText.trim(), gT2 + ' vs ' + (mCells[wi] || {}).innerText);
       await click('[data-act="wc-mode"][data-m="day"]');
+      if (new Date().toISOString().slice(0, 10) < '2026-12-28') {
+        await setv('#wc_d_txt', '28/12/2569'); await wait(120);
+        ok('day view (future): duty shown but not counted as มาทำงาน yet', /ไปราชการ/.test(wcRow('กิตติ')) && /มาทำงาน[^\d]*0/.test(($('.lc-stats') || {}).innerText || ''), ($('.lc-stats') || {}).innerText);
+      }
 
       // change own password via modal
       await click('[data-act="pw-open"]');
@@ -443,7 +464,7 @@
       const tabs = [...document.querySelectorAll('#tabs [data-act="tab"]')].map(b => b.dataset.v);
       ok('officer tabs = workcheck + duty + staff + mine', JSON.stringify(tabs) === '["workcheck","duty","staff","mine"]', JSON.stringify(tabs));
       await click('[data-act="tab"][data-v="duty"]');
-      ok('officer opens ไปราชการ: existing row shown, row of deleted person skipped', !!$('#dutyForm') && document.querySelectorAll('#app [data-act="duty-edit"]').length === 3 && !/คนที่ถูกลบแล้ว/.test(text()), document.querySelectorAll('#app [data-act="duty-edit"]').length);
+      ok('officer opens ไปราชการ: existing row shown, row of deleted person skipped', !!$('#dutyForm') && document.querySelectorAll('#app [data-act="duty-edit"]').length === 4 && !/คนที่ถูกลบแล้ว/.test(text()), document.querySelectorAll('#app [data-act="duty-edit"]').length);
       await click('[data-act="tab"][data-v="workcheck"]');
       ok('officer header label', /เจ้าหน้าที่อำนวยการ/.test($('#userbox').innerText));
       await setv('#wc_d_txt', '02/02/2570'); await wait(120);
