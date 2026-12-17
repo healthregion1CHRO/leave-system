@@ -141,6 +141,42 @@
 
       // person view + delete a leave
       await click('[data-act="tab"][data-v="summary"]');
+      // ส่งออกเป็นชีต → กล่อง เปิดชีตเพื่อแก้ไข / ดาวน์โหลด PDF
+      m.fetchHook.fn = () => ({ code: 200, body: '%PDF-1.4' });
+      let dl = null; const oc = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) dl = this.download; else oc.call(this); };
+      await click('[data-act="csv"]'); await wait(150);
+      ok('export → dialog with sheet link + PDF button', !!$('#xTitle') && /#gid=\d+$/.test(($('#modal a.btn') || {}).href || '') && !!$('[data-act="export-pdf"]'), document.getElementById('toast').textContent);
+      await click('[data-act="export-pdf"]'); await wait(150);
+      HTMLAnchorElement.prototype.click = oc;
+      ok('PDF downloads as file', dl === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf`, dl);
+      await click('[data-act="close-export"]');
+      ok('export dialog closes', !$('#xTitle'));
+      // แสดง .pdf: เปิดแท็บใหม่ แสดง PDF + ลิงก์ดาวน์โหลดชื่อไฟล์ถูกต้อง
+      const ow = window.open; let pw = null;
+      window.open = () => (pw = { closed: false, h: '', document: { open() {}, write(x) { pw.h += x; }, close() {} }, close() { pw.closed = true; } });
+      const shown = () => pw && !pw.closed && /<iframe src="blob:/.test(pw.h) ? (pw.h.match(/download="([^"]+)"/) || [])[1] : null;
+      ok('summary toolbar says แสดง .pdf', $('[data-act="pdf"]').textContent === 'แสดง .pdf');
+      await click('[data-act="pdf"]'); await wait(300);
+      ok('แสดง .pdf: opens tab with PDF + download name, no dialog', shown() === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf` && !$('#xTitle'), pw && pw.h.slice(0, 200));
+      // .pdf รายบุคคล (แถวในหน้าสรุป)
+      pw = null;
+      const pdfRow = document.querySelector(`[data-act="person-pdf"][data-id="${staffRow('นางสาวบานเย็น แสงแก้ว')[0]}"]`);
+      ok('summary rows have per-person .pdf button', document.querySelectorAll('[data-act="person-pdf"]').length === document.querySelectorAll('[data-act="person"]').length && !!pdfRow);
+      await click(pdfRow); await wait(300);
+      const pName = 'นางสาวบานเย็น แสงแก้ว';
+      ok('per-person PDF shown in tab with name', shown() === `บัญชีสรุปวันลา ${pName} ปีงบ ${$('#fySel').value}.pdf`, pw && pw.h.slice(0, 200));
+      m.fetchHook.fn = () => ({ code: 500, body: '' });
+      await click(document.querySelector(`[data-act="person-pdf"][data-id="${pdfRow.dataset.id}"]`)); await wait(300);
+      ok('PDF error closes the blank tab', pw.closed === true);
+      m.fetchHook.fn = () => ({ code: 200, body: '%PDF-1.4' });
+      window.open = () => null; dl = null; HTMLAnchorElement.prototype.click = function () { if (this.download) dl = this.download; else oc.call(this); };
+      await click(document.querySelector(`[data-act="person-pdf"][data-id="${pdfRow.dataset.id}"]`)); await wait(300);
+      HTMLAnchorElement.prototype.click = oc; window.open = ow;
+      ok('popup blocked → falls back to download', dl === `บัญชีสรุปวันลา ${pName} ปีงบ ${$('#fySel').value}.pdf`, dl);
+      const ppr = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows;
+      ok('per-person sheet: title, name, balance + leave tables', ppr[0][0] === 'บัญชีสรุปวันลาของบุคคล' && ppr[3][1] === pName && ppr.some(r => r[0] === 'ลาพักผ่อน') && ppr.some(r => r[0] === 'ลำดับ') && ppr.some(r => /ลงชื่อ.*ผู้จัดทำ/.test(r[0]) && /ลงชื่อ.*ผู้รายงาน/.test(r[3])));
+      ok('pdf export sheet created with new name', !!m.ss.getSheetByName(`บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}`));
       await click(`[data-act="person"][data-id="${bRow[0]}"]`);
       ok('person view shows balances', /คงเหลือ/.test(text()));
       const kBtn = document.querySelector('[data-act="ask"][data-k^="kind:"]');
