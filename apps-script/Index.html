@@ -80,6 +80,9 @@ button.primary{background:linear-gradient(135deg,var(--accent),var(--accent-stro
 button.primary:hover{box-shadow:0 6px 18px rgba(15,156,125,.38);border-color:transparent}
 button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 button.ghost:hover{color:var(--ink);background:var(--surface-2);border-color:transparent}
+/* ปุ่ม PDF (แสดง .pdf / .pdf รายแถว): สีส้ม */
+button.pdf-btn{background:linear-gradient(135deg,#e2700f,#b9540a);color:#fff;border-color:transparent;font-weight:600;box-shadow:0 4px 14px rgba(201,90,12,.28)}
+button.pdf-btn:hover{box-shadow:0 6px 18px rgba(201,90,12,.4);border-color:transparent}
 a.btn{display:inline-flex;align-items:center;gap:6px;font:inherit;text-decoration:none;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 16px;transition:border-color .15s}
 a.btn:hover{border-color:var(--accent)}a.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.danger{color:var(--danger);border-color:var(--danger-soft);background:var(--danger-soft)}
@@ -830,7 +833,7 @@ function viewSummary(){
   const typeOpts = [["all","ทุกประเภท"],...Object.entries(S.config.types).map(([k,v])=>[k,v.label])].map(([k,l])=>`<option value="${esc(k)}" ${S.filterType===k?"selected":""}>${esc(l)}</option>`).join("");
   return `
   <div class="row"><div><h2>สรุปการลารายบุคคล ปีงบประมาณ ${S.fy}</h2><span class="muted">${thDate(fyRange(S.fy)[0])} – ${thDate(fyRange(S.fy)[1])} · หน่วยเป็นวันทำการ (ใช้ / สิทธิ์)</span></div>
-  <span class="spacer"></span><button data-act="csv">ส่งออกเป็นชีต</button><button data-act="pdf">แสดง .pdf</button><button class="primary" data-act="tab" data-v="record">+ บันทึกการลา</button></div>
+  <span class="spacer"></span><button data-act="csv">ส่งออกเป็นชีต</button><button class="pdf-btn" data-act="pdf">แสดง .pdf</button><button class="primary" data-act="tab" data-v="record">+ บันทึกการลา</button></div>
   <div class="row">
     <input id="q" type="search" placeholder="ค้นหาชื่อ ตำแหน่ง กลุ่มงาน งาน" value="${esc(S.q)}" style="flex:1 1 240px">
     <select id="ftype">${typeOpts}</select>
@@ -916,7 +919,7 @@ function viewPerson(){
   return `<div><button class="ghost small" data-act="tab" data-v="summary">← กลับไปหน้าสรุป</button></div>
   <div class="person-head"><div><h2>${esc(p.name)}</h2><span class="muted">${esc(posLine(p))}${orgLine(p)?" · "+esc(orgLine(p)):""} · ${esc(typeCfg(p).label)}</span></div>
   <span class="spacer"></span>${roleStatus(p)}
-  <button data-act="person-pdf" data-id="${esc(S.personId)}" title="บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}">แสดง .pdf</button><button class="icon-btn" data-act="edit-staff" data-id="${esc(S.personId)}">${ICON.edit}แก้ไขข้อมูล</button><button class="icon-btn danger" data-act="ask-del-staff" data-id="${esc(S.personId)}">${ICON.trash}ลบ</button><button class="primary" data-act="record-for" data-id="${esc(S.personId)}">+ บันทึกการลา</button></div>
+  <button class="pdf-btn" data-act="person-pdf" data-id="${esc(S.personId)}" title="บัญชีสรุปวันลาของบุคคล ปีงบ ${S.fy}">แสดง .pdf</button><button class="icon-btn" data-act="edit-staff" data-id="${esc(S.personId)}">${ICON.edit}แก้ไขข้อมูล</button><button class="icon-btn danger" data-act="ask-del-staff" data-id="${esc(S.personId)}">${ICON.trash}ลบ</button><button class="primary" data-act="record-for" data-id="${esc(S.personId)}">+ บันทึกการลา</button></div>
   ${balanceCards(pp, S.fy)}
   <div class="panel" style="display:flex;flex-direction:column;gap:12px"><div><h3>วันลาสะสมยกมา ปีงบ ${S.fy}</h3><span class="muted" style="font-size:.86rem">ยอดที่กรอกจะบวกเพิ่มจากสิทธิ์ประจำปี เว้นว่างไว้ = ลาป่วย/ลากิจไม่มียอดยกมา ส่วนลาพักผ่อนคำนวณอัตโนมัติจากปีก่อน</span></div>
     <div class="carry-grid">

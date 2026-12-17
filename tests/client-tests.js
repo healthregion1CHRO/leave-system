@@ -157,6 +157,7 @@
       window.open = () => (pw = { closed: false, h: '', document: { open() {}, write(x) { pw.h += x; }, close() {} }, close() { pw.closed = true; } });
       const shown = () => pw && !pw.closed && /<iframe src="blob:/.test(pw.h) ? (pw.h.match(/download="([^"]+)"/) || [])[1] : null;
       ok('summary toolbar says แสดง .pdf', $('[data-act="pdf"]').textContent === 'แสดง .pdf');
+      ok('แสดง .pdf button is orange', getComputedStyle($('[data-act="pdf"]')).backgroundImage.includes('rgb(226, 112, 15)'), getComputedStyle($('[data-act="pdf"]')).backgroundImage);
       await click('[data-act="pdf"]'); await wait(300);
       ok('แสดง .pdf: opens tab with PDF + download name, no dialog', shown() === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf` && !$('#xTitle'), pw && pw.h.slice(0, 200));
       // .pdf รายบุคคล (แถวในหน้าสรุป)
