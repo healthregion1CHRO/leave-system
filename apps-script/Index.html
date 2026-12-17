@@ -657,7 +657,7 @@ function fyOptions(){
   $fy.innerHTML = list.map(f=>`<option value="${f}" ${f===S.fy?"selected":""}>${f}</option>`).join("");
 }
 function tabsHtml(){
-  const t = [["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["workcheck","เช็ควันทำงาน"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
+  const t = [["workcheck","เช็ควันทำงาน"],["summary","สรุปรายบุคคล"],["pending","รอพิจารณา"],["calendar","ปฏิทินการลา"],["record","บันทึกการลา"],["staff","รายชื่อบุคลากร"],["cancel","ยกเลิกวันลา"],["accounts","บัญชีผู้ใช้"],["settings","ตั้งค่าสิทธิ์และวันหยุด"]];
   // ตัวเลขบนเมนู: รอพิจารณา = ใบลา · ยกเลิกวันลา = คำขอยกเลิกที่รอพิจารณา
   const pi = pendingItems(), cnt = {pending:pi.lv.length, cancel:pi.cx.length, staff:sreqPending().length};
   return t.map(([k,l])=>`<button data-act="tab" data-v="${k}" ${S.view===k||(S.view==="person"&&k==="summary")?'aria-current="page"':""}>${l}${cnt[k]?`<span class="tab-badge" aria-label="${cnt[k]} รายการ">${cnt[k]}</span>`:""}</button>`).join("");
