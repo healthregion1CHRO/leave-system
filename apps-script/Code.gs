@@ -951,13 +951,57 @@ function exportPdf(token, sheetName) {
   if (!name || Object.keys(SH).some(function (k) { return SH[k] === name; })) throw new Error('ดาวน์โหลด PDF ได้เฉพาะชีตที่ส่งออกจากระบบ');
   var ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(name);
   if (!sh) throw new Error('ไม่พบชีต "' + name + '" (อาจถูกลบหรือเปลี่ยนชื่อ) กรุณากดส่งออกเป็นชีตใหม่');
+  return { file: name + '.pdf', b64: pdfB64_(ss, sh, false) };
+}
+
+// แปลงชีตเป็น PDF (A4 พอดีความกว้าง) คืนค่า base64 — portrait: แนวตั้ง (บัญชีรายบุคคล, ไม่มีเส้นตาราง ใช้เส้นขอบแทน)
+function pdfB64_(ss, sh, portrait) {
   SpreadsheetApp.flush();
   var url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=pdf&gid=' + sh.getSheetId() +
-    '&size=A4&portrait=false&fitw=true&gridlines=true&printtitle=false&sheetnames=false&pagenum=CENTER&fzr=true' +
-    '&top_margin=0.5&bottom_margin=0.5&left_margin=0.4&right_margin=0.4';
+    '&size=A4&portrait=' + !!portrait + '&fitw=true&gridlines=' + !portrait + '&printtitle=false&sheetnames=false&pagenum=CENTER&fzr=' + !portrait +
+    '&top_margin=0.5&bottom_margin=0.5&left_margin=' + (portrait ? 0.6 : 0.4) + '&right_margin=' + (portrait ? 0.6 : 0.4);
   var r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) throw new Error('สร้าง PDF ไม่สำเร็จ (HTTP ' + r.getResponseCode() + ') ลองใหม่อีกครั้ง');
-  return { file: name + '.pdf', b64: Utilities.base64Encode(r.getBlob().getBytes()) };
+  return Utilities.base64Encode(r.getBlob().getBytes());
+}
+
+// บัญชีสรุปวันลาของบุคคล (PDF รายคน): หน้าเว็บส่งแถวข้อมูล + ตำแหน่งแถวที่ต้องจัดรูปแบบ (เลขแถวเริ่มที่ 1)
+// เขียนลงชีตชั่วคราว บัญชีสรุปวันลารายบุคคล (สร้างใหม่ทุกครั้ง) แล้วแปลงเป็น PDF แนวตั้ง
+// ฟอนต์ Sarabun (TH Sarabun New ฉบับ Google Fonts — Google Sheets ไม่มี TH Sarabun New) ขนาด 16
+// ความกว้างคอลัมน์รวม ≈ 679 px = ความกว้างพิมพ์ได้ของ A4 แนวตั้ง (ขอบ 0.6 นิ้ว) จึงพิมพ์ออกมาเป็น 16 pt จริง ไม่ถูกย่อ
+var PERSON_PDF_SHEET = 'บัญชีสรุปวันลารายบุคคล';
+function exportPersonPdf(token, file, rows, fmt) {
+  requireHR_(token);
+  if (!rows || !rows.length || rows.length > 500) throw new Error('ไม่มีข้อมูลให้ส่งออก');
+  var W = 7, n = rows.length;
+  file = String(file || 'บัญชีสรุปวันลา').replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 120);
+  rows = rows.map(function (r) {
+    var x = (r || []).slice(0, W).map(function (v) { return typeof v === 'number' && isFinite(v) ? v : /^[=+\-@]/.test(String(v == null ? '' : v)) ? "'" + v : String(v == null ? '' : v); });
+    while (x.length < W) x.push('');
+    return x;
+  });
+  fmt = fmt || {};
+  var at = function (k) { return (fmt[k] || []).filter(function (r) { return r === Math.floor(r) && r >= 1 && r <= n; }); };
+  return withLock_(function () {
+    var ss = SpreadsheetApp.getActive(), old = ss.getSheetByName(PERSON_PDF_SHEET);
+    if (old) ss.deleteSheet(old);
+    var sh = ss.insertSheet(PERSON_PDF_SHEET);
+    sh.getRange(1, 1, n, W).setValues(rows).setVerticalAlignment('middle').setFontFamily('Sarabun').setFontSize(16);
+    [115, 105, 120, 100, 70, 100, 69].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+    at('titles').forEach(function (r, i) { sh.getRange(r, 1, 1, W).merge().setHorizontalAlignment('center').setFontWeight('bold').setFontSize(i ? 16 : 20); });
+    at('labels').forEach(function (r) { sh.getRange(r, 1).setFontWeight('bold'); sh.getRange(r, 2, 1, W - 1).merge(); });
+    at('sections').forEach(function (r) { sh.getRange(r, 1, 1, W).merge().setFontWeight('bold'); });
+    at('notes').forEach(function (r) { sh.getRange(r, 1, 1, W).merge(); });
+    at('signs').forEach(function (r) { sh.getRange(r, 3, 1, W - 2).merge().setHorizontalAlignment('center'); }); // ข้อความอยู่คอลัมน์ C
+    (fmt.boxes || []).forEach(function (b) {
+      var a = Number(b && b[0]), z = Number(b && b[1]);
+      if (!(a >= 1 && z >= a && z <= n)) return;
+      sh.getRange(a, 1, z - a + 1, W).setBorder(true, true, true, true, true, true).setHorizontalAlignment('center').setWrap(true);
+      sh.getRange(a, 1, 1, W).setFontWeight('bold').setBackground('#d3f2e8');
+    });
+    at('totals').forEach(function (r) { sh.getRange(r, 1, 1, W).setFontWeight('bold'); });
+    return { file: file + '.pdf', b64: pdfB64_(ss, sh, true) };
+  });
 }
 
 // ---------------------------------------------------------------- สร้างข้อมูลส่งให้หน้าเว็บ
@@ -1298,7 +1342,7 @@ function apiFn_(name) {
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
     addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance,
-    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, exportPdf: exportPdf, updateStatus: updateStatus
+    requestStaffChange: requestStaffChange, withdrawStaffRequest: withdrawStaffRequest, reviewStaffRequest: reviewStaffRequest, exportSheet: exportSheet, exportPdf: exportPdf, exportPersonPdf: exportPersonPdf, updateStatus: updateStatus
   };
   return Object.prototype.hasOwnProperty.call(api, name) ? api[name] : null;
 }

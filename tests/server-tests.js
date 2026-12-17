@@ -286,6 +286,15 @@ window.runServerTests = function () {
     ok('exportPdf fetches that sheet as pdf with oauth', /\/d\/SS1\/export\?format=pdf&gid=\d+/.test(pdfUrl) && pdfAuth === 'Bearer OAUTH', pdfUrl);
     ok('exportPdf refuses system sheet', throws(() => A.exportPdf(T, 'บุคลากร'), /เฉพาะชีต/));
     ok('exportPdf missing sheet', throws(() => A.exportPdf(T, 'ไม่มีชีตนี้'), /ไม่พบชีต/));
+    let ppUrl = '';
+    m.fetchHook.fn = url => { ppUrl = url; return { code: 200, body: '%PDF-1.4' }; };
+    const pp = A.exportPersonPdf(T, 'บัญชีสรุปวันลา นาย ก/ข ปีงบ 2570', [['หัว'], ['ชื่อ', 'นาย ก'], ['=SUM(1)', 5, null]], { titles: [1], labels: [2], boxes: [[2, 3], [9, 99]], signs: [77] });
+    const ps = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล');
+    ok('exportPersonPdf → file name + pdf portrait without gridlines', pp.file === 'บัญชีสรุปวันลา นาย ก ข ปีงบ 2570.pdf' && atob(pp.b64) === '%PDF-1.4' && /portrait=true/.test(ppUrl) && /gridlines=false/.test(ppUrl), pp.file + ' ' + ppUrl);
+    ok('exportPersonPdf writes 7 columns, neutralises formulas', ps && ps._s.rows.length === 3 && ps._s.rows[0].length === 7 && ps._s.rows[2][0] === "'=SUM(1)" && ps._s.rows[2][1] === 5 && ps._s.rows[2][2] === '', ps && JSON.stringify(ps._s.rows));
+    A.exportPersonPdf(T, 'x', [['ใหม่']], {});
+    ok('exportPersonPdf recreates its sheet', m.ss.getSheets().filter(x => x.getName() === 'บัญชีสรุปวันลารายบุคคล').length === 1 && m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows.length === 1);
+    ok('exportPersonPdf needs rows', throws(() => A.exportPersonPdf(T, 'x', [], {}), /ไม่มีข้อมูล/));
     m.fetchHook.fn = () => ({ code: 500, body: '' });
     ok('exportPdf http error', throws(() => A.exportPdf(T, 'สรุปวันลา ปีงบ 2570'), /HTTP 500/));
 
@@ -497,6 +506,7 @@ window.runServerTests = function () {
     ok('staff req API exposed', ['requestStaffChange', 'withdrawStaffRequest', 'reviewStaffRequest'].every(f => !!o.api.apiFn_(f)));
     ok('officer cannot exportSheet', throws(() => B.exportSheet(OT, 'x', [['a']]), /HR/));
     ok('officer cannot exportPdf', throws(() => B.exportPdf(OT, 'x'), /HR/));
+    ok('officer cannot exportPersonPdf', throws(() => B.exportPersonPdf(OT, 'x', [['a']], {}), /HR/));
     // ติ๊กมาทำงาน
     const at = () => (o.ss.getSheetByName('เช็ควันทำงาน') ? o.ss.getSheetByName('เช็ควันทำงาน')._s.rows.slice(1) : []);
     let rr = B.setAttendance(OT, '2026-12-01', [a.id, off.id], true);

@@ -42,6 +42,7 @@
           setValue: v => { set(r, c, v); return api_r; },
           getValue: () => cell(r, c) ?? '',
           setNumberFormat: () => api_r, setFontWeight: () => api_r, setBackground: () => api_r,
+          merge: () => api_r, setHorizontalAlignment: () => api_r, setVerticalAlignment: () => api_r, setFontSize: () => api_r, setFontFamily: () => api_r, setBorder: () => api_r, setWrap: () => api_r,
           setNote: t => { s.notes[r + ':' + c] = t; return api_r; }, clearNote: () => { delete s.notes[r + ':' + c]; return api_r; },
         };
       }
@@ -59,7 +60,7 @@
         getDataRange: () => { const lr = lastRow(); return (api_r = Range(1, 1, Math.max(lr, 1), Math.max(width(), 1))); },
         appendRow: row => { const r = lastRow() + 1; row.forEach((v, j) => set(r, j + 1, v)); return api; },
         deleteRow: r => { s.rows.splice(r - 1, 1); },
-        clear: () => { s.rows = []; }, setFrozenRows: () => {},
+        clear: () => { s.rows = []; }, setFrozenRows: () => {}, setColumnWidth: () => api,
         _s: s,
       };
       return api;

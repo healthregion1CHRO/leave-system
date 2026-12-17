@@ -156,6 +156,16 @@
       await click('[data-act="pdf"]'); await wait(300);
       HTMLAnchorElement.prototype.click = oc;
       ok('ดาวน์โหลด .pdf button: one click → file, no dialog', dl === `บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}.pdf` && !$('#xTitle'), dl);
+      // .pdf รายบุคคล (แถวในหน้าสรุป)
+      dl = null; HTMLAnchorElement.prototype.click = function () { if (this.download) dl = this.download; else oc.call(this); };
+      const pdfRow = document.querySelector(`[data-act="person-pdf"][data-id="${staffRow('นางสาวบานเย็น แสงแก้ว')[0]}"]`);
+      ok('summary rows have per-person .pdf button', document.querySelectorAll('[data-act="person-pdf"]').length === document.querySelectorAll('[data-act="person"]').length && !!pdfRow);
+      await click(pdfRow); await wait(300);
+      HTMLAnchorElement.prototype.click = oc;
+      const pName = 'นางสาวบานเย็น แสงแก้ว';
+      ok('per-person PDF downloads with name', dl === `บัญชีสรุปวันลา ${pName} ปีงบ ${$('#fySel').value}.pdf`, dl);
+      const ppr = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows;
+      ok('per-person sheet: title, name, balance + leave tables', ppr[0][0] === 'บัญชีสรุปวันลาของบุคคล' && ppr[3][1] === pName && ppr.some(r => r[0] === 'ลาพักผ่อน') && ppr.some(r => r[0] === 'ลำดับ') && ppr.some(r => /ลงชื่อ/.test(r[2])));
       ok('pdf export sheet created with new name', !!m.ss.getSheetByName(`บัญชีสรุปวันลาของบุคคล ปีงบ ${$('#fySel').value}`));
       await click(`[data-act="person"][data-id="${bRow[0]}"]`);
       ok('person view shows balances', /คงเหลือ/.test(text()));
