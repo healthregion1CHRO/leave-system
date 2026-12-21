@@ -120,6 +120,7 @@ button.ghost:hover{color:var(--ink);background:var(--surface-2);border-color:tra
 .du-chip.ext{background:var(--surface-2,#eef1f4);color:var(--ink-2,#475467);font-weight:500;border:1px dashed var(--line,#cfd6dd)}
 .du-chip.ext small{font-weight:400}
 .du-chip.mini{padding:2px 10px;font-size:.8rem;font-weight:500} .du-chip.mini b{color:var(--per)}
+.sp-list li .xs-pos{color:var(--muted)}
 .du-party{display:flex;flex-wrap:wrap;gap:4px;max-width:380px;margin-top:4px}
 /* ปุ่ม PDF (แสดง .pdf / .pdf รายแถว): สีส้ม */
 button.pdf-btn{background:linear-gradient(135deg,#e2700f,#b9540a);color:#fff;border-color:transparent;font-weight:600;box-shadow:0 4px 14px rgba(201,90,12,.28)}
@@ -659,7 +660,7 @@ function gas(fn, args){
   });
 }
 function applyData(d){
-  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[]; S.duty = d.duty||[];
+  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[]; S.duty = d.duty||[]; S.dutyPeople = d.dutyPeople||[];
   S.config = {...DEFAULT_CONFIG, ...d.config, types: Object.keys(d.config.types||{}).length ? d.config.types : DEFAULT_CONFIG.types};
   const m = new Map();
   for(const st of d.staff) m.set(st.id, {...st, leaves:[], cancelled:[], pending:[], rejected:[], carry:{}, carryK:{sick:{}, personal:{}}});
@@ -1276,6 +1277,26 @@ function addDutyExt(){
 }
 const dutyRange = r => `${thDate(r.start)}${r.end!==r.start?" – "+thDate(r.end):""}`;
 const dutyPos = m => [m.p, m.l].filter(Boolean).join("");
+// ค้นหาผู้ร่วมคณะภายนอกที่เคยบันทึก (du_xname) · เลือก = เติมชื่อ ตำแหน่ง ระดับ แล้วกด + เพิ่ม
+const XS = {items:[], idx:-1};
+function xsOpen(q){
+  const box=document.getElementById("du_xlist"), inp=document.getElementById("du_xname"); if(!box||!inp) return;
+  const have=new Set(dutyDraft().ext.map(x=>spNorm(x.name))), w=spNorm(q).split(" ").filter(Boolean);
+  XS.items=(S.dutyPeople||[]).filter(m=>!have.has(spNorm(m.n)) && w.every(x=>spNorm(`${m.n} ${m.p} ${m.l}`).includes(x))).slice(0,30);
+  if(XS.idx>=XS.items.length) XS.idx=-1;
+  if(!XS.items.length && !w.length){ xsClose(); return; }
+  box.innerHTML = XS.items.map((m,i)=>`<li role="option" id="xs_${i}" data-xp="${i}" aria-selected="${i===XS.idx}"><b>${spHi(m.n,q)}</b><small>${spHi(dutyPos(m)||"-",q)} · เคยร่วมคณะ ${fmtN(m.c)} ครั้ง</small></li>`).join("")
+    + `<li class="sp-none" aria-disabled="true">${XS.items.length?"ไม่เจอชื่อ? ":"ไม่พบชื่อที่เคยบันทึก "}พิมพ์ชื่อ ตำแหน่ง ระดับเอง แล้วกด + เพิ่ม</li>`;
+  box.hidden=false; inp.setAttribute("aria-expanded","true");
+  if(XS.idx>=0){ inp.setAttribute("aria-activedescendant","xs_"+XS.idx); document.getElementById("xs_"+XS.idx)?.scrollIntoView({block:"nearest"}); } else inp.removeAttribute("aria-activedescendant");
+}
+function xsClose(){ const box=document.getElementById("du_xlist"), inp=document.getElementById("du_xname"); if(box) box.hidden=true; if(inp){ inp.setAttribute("aria-expanded","false"); inp.removeAttribute("aria-activedescendant"); } XS.idx=-1; }
+function xsPick(i){
+  const m=XS.items[i], g=id=>document.getElementById(id); if(!m) return;
+  g("du_xname").value=m.n; g("du_xpos").value=m.p||""; const sel=g("du_xlvl");
+  if(m.l && ![...sel.options].some(o=>o.value===m.l)) sel.add(new Option(m.l, m.l));
+  sel.value=m.l||""; xsClose(); readDuty(); document.querySelector('[data-act="du-xadd"]')?.focus();
+}
 // รายชื่อคณะแบบย่อ (ใช้ในตาราง) · skip = staffId ที่ไม่ต้องแสดง (ตัวเอง)
 const dutyParty = (party, skip) => (party||[]).filter(m=>!skip || m.sid!==skip).map(m=>
   `<span class="du-chip mini${m.x?" ext":""}"${m.x&&dutyPos(m)?` title="${esc(dutyPos(m))}"`:""}>${m.h?'<b title="หัวหน้าคณะ">★</b> ':""}${esc(m.n)}${m.x&&dutyPos(m)?` <small>· ${esc(dutyPos(m))}</small>`:""}</span>`).join("");
@@ -1304,8 +1325,9 @@ function viewDuty(){
     <h3 style="margin:0">${d.gid?"แก้ไขรายการไปราชการ":"+ บันทึกไปราชการ"}</h3>
     <div class="field"><span>คณะที่ไป: บุคลากรในหน่วยงาน (เลือกได้หลายคน · กด ☆ เพื่อตั้งหัวหน้าคณะ)</span>${staffPicker("du_staff_q", "ค้นหาบุคลากรที่ไปราชการ", null, "พิมพ์ชื่อ ตำแหน่ง หรือกลุ่มงาน แล้วเลือก")}</div>
     ${chips?`<div class="row" style="gap:8px;margin-top:-6px">${chips}</div>`:""}
-    <div class="field"><span>ผู้ร่วมคณะจากหน่วยงานอื่น (ถ้ามี · ไม่นับวันทำงานในระบบ)</span>
-      <div class="row" style="gap:8px"><input id="du_xname" maxlength="150" placeholder="ชื่อ-สกุล" aria-label="ชื่อ-สกุล ผู้ร่วมคณะ" value="${esc(d.xName||"")}" style="flex:1 1 200px">
+    <div class="field"><span>ผู้ร่วมคณะจากหน่วยงานอื่น (ถ้ามี · ค้นหาชื่อที่เคยบันทึก แล้วกด + เพิ่ม · ไม่นับวันทำงานในระบบ)</span>
+      <div class="row" style="gap:8px"><div class="sp-box" style="flex:1 1 240px"><span class="sp-ic" aria-hidden="true">⌕</span><input id="du_xname" maxlength="150" role="combobox" aria-expanded="false" aria-controls="du_xlist" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+          placeholder="ค้นหาชื่อที่เคยบันทึก หรือพิมพ์ชื่อใหม่" aria-label="ชื่อ-สกุล ผู้ร่วมคณะ" value="${esc(d.xName||"")}"><ul id="du_xlist" class="sp-list" role="listbox" aria-label="ผู้ร่วมคณะที่เคยบันทึก" hidden></ul></div>
         <input id="du_xpos" maxlength="150" placeholder="ตำแหน่ง เช่น นักวิชาการสาธารณสุข" aria-label="ตำแหน่ง ผู้ร่วมคณะ" value="${esc(d.xPos||"")}" style="flex:1 1 200px">
         <select id="du_xlvl" aria-label="ระดับ ผู้ร่วมคณะ" style="flex:0 1 170px"><option value="">ระดับ</option>${levelOptions(d.xLvl||"")}</select>
         <button type="button" class="ghost" data-act="du-xadd">+ เพิ่ม</button></div>
@@ -1853,6 +1875,9 @@ document.addEventListener("click", async ev => {
   else if(a==="person-pdf"){ downloadPersonPdf(id, pdfWin()); }
 });
 document.addEventListener("focusin", ev => { if(PK[ev.target.id] && !SP.quiet){ SP.idx=0; ev.target.select(); spOpen("", ev.target.id); } });
+document.addEventListener("focusin", ev => { if(ev.target.id==="du_xname"){ XS.idx=-1; xsOpen(ev.target.value); } });
+document.addEventListener("focusout", ev => { if(ev.target.id==="du_xname") setTimeout(()=>{ if(document.activeElement?.id!=="du_xname") xsClose(); }, 150); });
+document.addEventListener("mousedown", ev => { const li=ev.target.closest&&ev.target.closest("#du_xlist li[data-xp]"); if(li){ ev.preventDefault(); xsPick(Number(li.dataset.xp)); } });
 document.addEventListener("focusout", ev => {
   const pid=ev.target.id; if(!PK[pid]) return;
   setTimeout(()=>{ const inp=document.getElementById(pid); if(!inp || document.activeElement===inp) return; spInp=pid; spClose();
@@ -1862,6 +1887,11 @@ document.addEventListener("focusout", ev => {
 document.addEventListener("mousedown", ev => { const pid=ev.target.id; if(PK[pid] && document.activeElement===ev.target && document.getElementById(PK[pid].list)?.hidden){ SP.idx=0; spOpen("", pid); }
   const li=ev.target.closest&&ev.target.closest(".sp-list li[data-sp]"); if(li){ ev.preventDefault(); spPick(li.dataset.sp, li.closest(".sp-box").querySelector("[role=combobox]").id); } });
 document.addEventListener("keydown", ev => {
+  if(ev.target.id==="du_xname"){ const open=!document.getElementById("du_xlist")?.hidden;
+    if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ ev.preventDefault(); if(!open){ xsOpen(ev.target.value); return; } if(!XS.items.length) return;
+      XS.idx = XS.idx<0 ? (ev.key==="ArrowDown"?0:XS.items.length-1) : (XS.idx+(ev.key==="ArrowDown"?1:-1)+XS.items.length)%XS.items.length; xsOpen(ev.target.value); return; }
+    if(ev.key==="Enter" && open && XS.idx>=0){ ev.preventDefault(); xsPick(XS.idx); return; }
+    if(ev.key==="Escape" && open){ ev.preventDefault(); ev.stopPropagation(); xsClose(); return; } }
   if(ev.key==="Enter" && (ev.target.id==="du_xname"||ev.target.id==="du_xpos")){ ev.preventDefault(); if(addDutyExt()){ render(); document.getElementById("du_xname")?.focus(); } return; } // Enter ในช่องผู้ร่วมคณะ = เพิ่ม
   if(PK[ev.target.id]){
     spInp=ev.target.id; const box=document.getElementById(PK[spInp].list); const open=box&&!box.hidden;
@@ -1949,6 +1979,7 @@ document.addEventListener("input", ev => {
   else if(id==="aq"){ S.aq=ev.target.value; resetPages(); render(); }
   else if(id==="wc_q"){ S.wcQ=ev.target.value; render(); }
   else if(id==="du_q"){ S.dutyQ=ev.target.value; render(); }
+  else if(id==="du_xname"){ XS.idx=-1; xsOpen(ev.target.value); }
   else if(id==="lg_user"){ S.lgUser=ev.target.value; }
   else if(PK[id]){ SP.idx=0; spOpen(ev.target.value, id); }
   else if(id==="h_n"){ S.hn=ev.target.value; }

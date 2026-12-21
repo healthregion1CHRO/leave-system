@@ -1012,6 +1012,20 @@ function dutyList_() {
       recordedBy: String(x[8] || ''), gid: dutyGid_(x), head: String(x[11] || '') === DUTY_HEAD_MARK };
   }).filter(function (r) { return r.id && r.staffId && r.start && r.end; });
 }
+// ผู้ร่วมคณะภายนอกที่เคยบันทึก (สำหรับค้นหา) · ชื่อซ้ำใช้ตำแหน่ง/ระดับล่าสุด · c = จำนวนครั้ง
+function dutyPeople_() {
+  var xsh = SpreadsheetApp.getActive().getSheetByName(SH.DUTY_EXT);
+  if (!xsh) return [];
+  var by = {};
+  xsh.getDataRange().getValues().slice(1).forEach(function (x) {
+    var n = String(x[1] || '').replace(/\s+/g, ' ').trim(); if (!n) return;
+    var k = n.toLowerCase(), o = by[k] || (by[k] = { n: n, c: 0, g: {} });
+    o.n = n; o.p = String(x[2] || ''); o.l = String(x[3] || '');
+    var g = String(x[0] || ''); if (!o.g[g]) { o.g[g] = 1; o.c++; }
+  });
+  return Object.keys(by).map(function (k) { var o = by[k]; return { n: o.n, p: o.p, l: o.l, c: o.c }; })
+    .sort(function (a, b) { return b.c - a.c || a.n.localeCompare(b.n, 'th'); });
+}
 // รายการไปราชการที่ผู้ใช้เห็น + party = สมาชิกทั้งคณะ (หัวหน้าก่อน · บุคลากร · ผู้ร่วมคณะภายนอก)
 // party: [{n: ชื่อ, sid?: staffId, x?: true, p?: ตำแหน่ง, l?: ระดับ, h?: true}]
 function dutyFor_(me, all, staffById) {
@@ -1183,6 +1197,7 @@ function buildData_(s) {
   return { me: pub(me), isHR: isHR, isOfficer: isOfficer, staff: staff.map(pub), leaves: leaves, carry: carry,
     att: isHR || isOfficer ? attList_() : [],
     duty: dutyFor_(me, isHR || isOfficer, staffById),
+    dutyPeople: isHR || isOfficer ? dutyPeople_() : [],
     staffReqs: isHR || isOfficer ? sreqList_().map(function (r) { delete r.row; return r; }) : [],
     config: { types: types, holidays: holidays, startFY: Number(getSetting_('startFY')) || 2570, staffLocked: staffLocked_() } };
 }

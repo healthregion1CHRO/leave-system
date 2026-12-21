@@ -547,6 +547,9 @@ window.runServerTests = function () {
     ok('party: external rows with position/level + head', xRows().length === 2 && xRows().every(r => r[0] === gid) && xRows()[1][4] === 'หัวหน้าคณะ' && xRows()[0][2] === 'นักวิชาการสาธารณสุข' && xRows()[0][3] === 'ชำนาญการ', xRows());
     const pa = B.bootstrap(AT).data.duty.find(r => r.gid === gid);
     ok('party: staff sees whole party, head first', pa && pa.party.length === 4 && pa.party[0].n === 'นางภายนอก สอง' && pa.party[0].h && pa.party[0].x && pa.party.some(m => m.sid === off.id), pa);
+    const dp = B.bootstrap(OT).data.dutyPeople;
+    ok('party: dutyPeople for officer (name, position, level, count)', dp.length === 2 && dp.some(m => m.n === 'นางภายนอก สอง' && m.p === 'พยาบาลวิชาชีพ' && m.l === 'ชำนาญการพิเศษ' && m.c === 1), dp);
+    ok('party: plain staff gets no dutyPeople', B.bootstrap(AT).data.dutyPeople.length === 0);
     ok('party: external name required', throws(() => B.saveDuty(HT, Object.assign({ staffIds: [a.id], ext: [{ name: ' ' }] }, G0)), /ชื่อผู้ร่วมคณะ/));
     B.saveDuty(OT, Object.assign({ gid: gid, staffIds: [off.id], head: 's:' + off.id, ext: [{ name: 'นายภายนอก หนึ่ง', position: 'x', level: '' }] }, G0, { end: '2027-02-03' }));
     ok('party: edit whole party', gRows().length === 1 && gRows()[0][1] === off.id && gRows()[0][10] === gid && gRows()[0][11] === 'หัวหน้าคณะ' && gRows()[0][4] === '2027-02-03' && xRows().length === 1 && xRows()[0][4] === '', [gRows(), xRows()]);

@@ -361,6 +361,20 @@
       const pRow = () => ([...document.querySelectorAll('#app tbody tr')].find(tr => /ประชุมคณะ/.test(tr.innerText)) || {});
       ok('party: saved + shown as one row, head first', pxRows.length === 1 && pxRows[0][4] === 'หัวหน้าคณะ' && /คณะ 2 คน/.test(pRow().innerText || '') && /★\s*นายภายนอก ทดสอบ/.test(pRow().innerText || ''), JSON.stringify(pxRows) + (pRow().innerText || ''));
       await click(pRow().querySelector('[data-act="duty-edit"]'));
+      // ค้นหาผู้ร่วมคณะที่เคยบันทึก → เติมตำแหน่ง/ระดับ
+      await click('[data-act="du-reset"]');
+      $('#du_xname').focus(); await setv('#du_xname', 'ภายนอก', 'input');
+      ok('xsearch: past external listed', !$('#du_xlist').hidden && /นายภายนอก ทดสอบ/.test($('#du_xlist').textContent) && /เคยร่วมคณะ 1 ครั้ง/.test($('#du_xlist').textContent), $('#du_xlist').outerHTML);
+      $('#du_xname').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await wait();
+      $('#du_xname').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait();
+      ok('xsearch: pick fills position + level', $('#du_xname').value === 'นายภายนอก ทดสอบ' && $('#du_xpos').value === 'นักวิชาการสาธารณสุข' && $('#du_xlvl').value === 'ชำนาญการ' && $('#du_xlist').hidden);
+      await click('[data-act="du-xadd"]');
+      ok('xsearch: added as chip', document.querySelectorAll('#dutyForm .du-chip.ext').length === 1);
+      $('#du_xname').focus(); await setv('#du_xname', 'ภายนอก', 'input');
+      ok('xsearch: already-added person not suggested', !/นายภายนอก ทดสอบ/.test(($('#du_xlist').querySelector('[data-xp]') || {}).textContent || ''), $('#du_xlist').outerHTML);
+      await setv('#du_xname', '', 'input');
+      await click('[data-act="du-reset"]');
+      await click(pRow().querySelector('[data-act="duty-edit"]'));
       ok('party: edit restores external + head', document.querySelectorAll('#dutyForm .du-chip.ext').length === 1 && $('[data-act="du-head"][data-id="x:0"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('[data-act="du-unpick"]').length === 1);
       await click('[data-act="du-reset"]');
       await click('[data-act="tab"][data-v="workcheck"]');
