@@ -537,6 +537,31 @@ window.runServerTests = function () {
     ok('duty: plain staff cannot delete', throws(() => B.deleteDuty(AT, did), /HR หรืออำนวยการ/));
     ok('duty: delete', B.deleteDuty(OT, did).ok && dutyRows().length === 2 && !dutyRows().some(r => r[0] === did));
     ok('duty: delete missing', throws(() => B.deleteDuty(HT, did), /ไม่พบรายการ/));
+    // คณะ: บุคลากร 2 + ภายนอก 2 · หัวหน้าคณะ · แก้ทั้งคณะ · ลบทั้งคณะ · แถวเดิมรวมเป็นคณะอัตโนมัติ
+    const xRows = () => (o.ss.getSheetByName('ไปราชการ-ผู้ร่วมคณะ') ? o.ss.getSheetByName('ไปราชการ-ผู้ร่วมคณะ')._s.rows.slice(1) : []);
+    const G0 = Object.assign({}, D0, { start: '2027-02-01', end: '2027-02-02', place: 'กรม สบส.' });
+    B.saveDuty(HT, Object.assign({ staffIds: [a.id, off.id], head: 'x:1', ext: [{ name: 'นายภายนอก หนึ่ง', position: 'นักวิชาการสาธารณสุข', level: 'ชำนาญการ' }, { name: 'นางภายนอก สอง', position: 'พยาบาลวิชาชีพ', level: 'ชำนาญการพิเศษ' }] }, G0));
+    const gRows = () => dutyRows().filter(r => r[5] === 'กรม สบส.');
+    const gid = gRows()[0] && gRows()[0][10];
+    ok('party: 2 staff rows share groupId', gRows().length === 2 && !!gid && gRows().every(r => r[10] === gid), gRows());
+    ok('party: external rows with position/level + head', xRows().length === 2 && xRows().every(r => r[0] === gid) && xRows()[1][4] === 'หัวหน้าคณะ' && xRows()[0][2] === 'นักวิชาการสาธารณสุข' && xRows()[0][3] === 'ชำนาญการ', xRows());
+    const pa = B.bootstrap(AT).data.duty.find(r => r.gid === gid);
+    ok('party: staff sees whole party, head first', pa && pa.party.length === 4 && pa.party[0].n === 'นางภายนอก สอง' && pa.party[0].h && pa.party[0].x && pa.party.some(m => m.sid === off.id), pa);
+    ok('party: external name required', throws(() => B.saveDuty(HT, Object.assign({ staffIds: [a.id], ext: [{ name: ' ' }] }, G0)), /ชื่อผู้ร่วมคณะ/));
+    B.saveDuty(OT, Object.assign({ gid: gid, staffIds: [off.id], head: 's:' + off.id, ext: [{ name: 'นายภายนอก หนึ่ง', position: 'x', level: '' }] }, G0, { end: '2027-02-03' }));
+    ok('party: edit whole party', gRows().length === 1 && gRows()[0][1] === off.id && gRows()[0][10] === gid && gRows()[0][11] === 'หัวหน้าคณะ' && gRows()[0][4] === '2027-02-03' && xRows().length === 1 && xRows()[0][4] === '', [gRows(), xRows()]);
+    ok('party: edit missing party', throws(() => B.saveDuty(HT, Object.assign({ gid: 'nope', staffIds: [a.id] }, G0)), /ไม่พบรายการ/));
+    ok('party: delete whole party', B.deleteDuty(HT, gid).ok && gRows().length === 0 && xRows().length === 0);
+    const dsh = o.ss.getSheetByName('ไปราชการ');
+    dsh.appendRow(['old1', a.id, 'นายเอ ทดสอบ', '2027-03-01', '2027-03-01', 'เดิม', 'ประชุม', '', 'x', '']);
+    dsh.appendRow(['old2', off.id, 'x', '2027-03-01', '2027-03-01', 'เดิม', 'ประชุม', '', 'x', '']);
+    const lg = B.bootstrap(HT).data.duty.filter(r => r.place === 'เดิม');
+    ok('legacy rows with same fields = one party', lg.length === 2 && lg[0].gid === lg[1].gid && lg[0].party.length === 2, lg);
+    B.saveDuty(HT, Object.assign({ gid: lg[0].gid, staffIds: [a.id, off.id] }, D0, { start: '2027-03-01', end: '2027-03-01', place: 'เดิม2' }));
+    const lr = dutyRows().filter(r => r[5] === 'เดิม2');
+    ok('legacy party edit → real groupId, ids kept', lr.length === 2 && !!lr[0][10] && lr[0][10] === lr[1][10] && lr.some(r => r[0] === 'old1') && lr.some(r => r[0] === 'old2'), lr);
+    B.deleteDuty(HT, lr[0][10]);
+    ok('party cleanup', !dutyRows().some(r => /เดิม|กรม สบส/.test(r[5])));
     // ติ๊กมาทำงาน
     const at = () => (o.ss.getSheetByName('เช็ควันทำงาน') ? o.ss.getSheetByName('เช็ควันทำงาน')._s.rows.slice(1) : []);
     let rr = B.setAttendance(OT, '2026-12-01', [a.id, off.id], true);

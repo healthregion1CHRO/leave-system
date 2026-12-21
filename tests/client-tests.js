@@ -311,21 +311,21 @@
       await setv('#du_place', 'สสจ.ลำปาง', 'input'); await setv('#du_subject', 'ประชุมระบบข้อมูล', 'input'); await setv('#du_doc', 'สธ 0201/1', 'input');
       ok('duty: summary shows 3 working days × 2 people', /3 วันทำการ/.test($('#dutyForm').innerText) && /2 คน/.test($('#dutyForm').innerText), $('#dutyForm').innerText);
       $('#dutyForm').requestSubmit(); await wait(250);
-      ok('duty: saved 2 rows + table shows both', dutyRows().length === 2 && document.querySelectorAll('#app [data-act="duty-edit"]').length === 2 && /สสจ.ลำปาง/.test(text()), JSON.stringify(dutyRows()));
+      ok('duty: saved 2 rows + table shows one party row', dutyRows().length === 2 && document.querySelectorAll('#app [data-act="duty-edit"]').length === 1 && /สสจ.ลำปาง/.test(text()) && /คณะ 2 คน/.test(text()), JSON.stringify(dutyRows()));
       ok('duty: form cleared after save', document.querySelectorAll('[data-act="du-unpick"]').length === 0 && $('#du_place').value === '');
       await click('[data-act="duty-edit"]');
-      ok('duty: edit fills form with one person', document.querySelectorAll('[data-act="du-unpick"]').length === 1 && $('#du_place').value === 'สสจ.ลำปาง');
+      ok('duty: edit fills form with the whole party', document.querySelectorAll('[data-act="du-unpick"]').length === 2 && $('#du_place').value === 'สสจ.ลำปาง');
       await setv('#du_place', 'ศาลากลางจังหวัด', 'input'); $('#dutyForm').requestSubmit(); await wait(250);
-      ok('duty: edit saved in sheet', dutyRows().length === 2 && dutyRows().filter(r => r[5] === 'ศาลากลางจังหวัด').length === 1, JSON.stringify(dutyRows()));
+      ok('duty: edit saved for whole party', dutyRows().length === 2 && dutyRows().filter(r => r[5] === 'ศาลากลางจังหวัด').length === 2, JSON.stringify(dutyRows()));
       await setv('#du_q', 'ศาลากลาง', 'input');
       ok('duty: search filters table', document.querySelectorAll('#app [data-act="duty-edit"]').length === 1);
       await setv('#du_q', '', 'input');
       await click('[data-act="duty-del"]');
       await click('[data-act="duty-del-ok"]'); await wait(200);
       m.ss.getSheetByName('ไปราชการ').appendRow(['orphan1', 's-deleted', 'คนที่ถูกลบแล้ว', '2026-12-22', '2026-12-22', 'ที่ไหน', '', '', 'x', '']); // บุคลากรถูกลบไปแล้ว
-      ok('duty: delete after confirm', dutyRows().length === 2 && document.querySelectorAll('#app [data-act="duty-edit"]').length === 1);
+      ok('duty: delete party after confirm', dutyRows().length === 1 && document.querySelectorAll('#app [data-act="duty-edit"]').length === 0);
       await duPick('บานเย็น'); await setv('#du_start_txt', '05/01/2570'); await setv('#du_end_txt', '05/01/2570'); $('#dutyForm').requestSubmit(); await wait(200);
-      ok('duty: no place → message, nothing saved', dutyRows().length === 2 && /สถานที่/.test($('#toast').textContent), $('#toast').textContent);
+      ok('duty: no place → message, nothing saved', dutyRows().length === 1 && /สถานที่/.test($('#toast').textContent), $('#toast').textContent);
       await click('[data-act="du-unpick"]');
       // ไปราชการในเช็ควันทำงาน: กิตติ 4–7 ธ.ค. 2569 (ศ.–จ. คร่อมเสาร์-อาทิตย์) · บานเย็น 3 พ.ย. 2569 (ชนวันลาป่วยที่อนุมัติ)
       const duAdd = async (name, a, b, place) => { await duPick(name); await setv('#du_start_txt', a); await setv('#du_end_txt', b); await setv('#du_place', place, 'input'); $('#dutyForm').requestSubmit(); await wait(250); };
@@ -346,6 +346,22 @@
       await click(chipBtn);
       const chipNames = [...document.querySelectorAll('.du-chip')].map(c => c.textContent);
       ok('duty: chip ✕ removes the person shown', !chipNames.some(t => /บานเย็น/.test(t)) && chipNames.some(t => /กิตติ/.test(t)), chipNames.join('|'));
+      await click('[data-act="du-reset"]');
+      // คณะ: บานเย็น + ผู้ร่วมคณะภายนอก (หัวหน้าคณะ)
+      await duPick('บานเย็น');
+      await setv('#du_xname', 'นายภายนอก ทดสอบ', 'input'); await setv('#du_xpos', 'นักวิชาการสาธารณสุข', 'input'); await setv('#du_xlvl', 'ชำนาญการ');
+      await click('[data-act="du-xadd"]');
+      ok('party: external chip added + inputs cleared', !!$('.du-chip.ext') && /นายภายนอก ทดสอบ/.test($('.du-chip.ext').textContent) && /นักวิชาการสาธารณสุขชำนาญการ/.test($('.du-chip.ext').textContent) && $('#du_xname').value === '', $('#dutyForm').innerText);
+      await click('[data-act="du-head"][data-id="x:0"]');
+      ok('party: star sets head', $('[data-act="du-head"][data-id="x:0"]').getAttribute('aria-pressed') === 'true');
+      await setv('#du_start_txt', '10/02/2570'); await setv('#du_end_txt', '10/02/2570'); await setv('#du_place', 'ประชุมคณะ', 'input');
+      ok('party: summary counts staff + external', /คณะ 2 คน \(บุคลากร 1 · หน่วยงานอื่น 1\)/.test($('#dutyForm').innerText), $('#dutyForm').innerText);
+      $('#dutyForm').requestSubmit(); await wait(250);
+      const pxRows = m.ss.getSheetByName('ไปราชการ-ผู้ร่วมคณะ')._s.rows.slice(1);
+      const pRow = () => ([...document.querySelectorAll('#app tbody tr')].find(tr => /ประชุมคณะ/.test(tr.innerText)) || {});
+      ok('party: saved + shown as one row, head first', pxRows.length === 1 && pxRows[0][4] === 'หัวหน้าคณะ' && /คณะ 2 คน/.test(pRow().innerText || '') && /★\s*นายภายนอก ทดสอบ/.test(pRow().innerText || ''), JSON.stringify(pxRows) + (pRow().innerText || ''));
+      await click(pRow().querySelector('[data-act="duty-edit"]'));
+      ok('party: edit restores external + head', document.querySelectorAll('#dutyForm .du-chip.ext').length === 1 && $('[data-act="du-head"][data-id="x:0"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('[data-act="du-unpick"]').length === 1);
       await click('[data-act="du-reset"]');
       await click('[data-act="tab"][data-v="workcheck"]');
       await click('[data-act="wc-mode"][data-m="day"]');
@@ -397,6 +413,7 @@
         const sp = m.ss.getSheetByName('บัญชีสรุปวันลารายบุคคล')._s.rows;
         ok('staff: own PDF shown', pw2 && /<iframe src="blob:/.test(pw2.h) && /บานเย็น/.test((pw2.h.match(/download="([^"]+)"/) || [])[1] || '') && /บานเย็น/.test(sp[3][1]), pw2 && pw2.h.slice(0, 200));
       }
+      ok('staff sees party members of own ไปราชการ', /ร่วมคณะกับ/.test(text()) && /นายภายนอก ทดสอบ/.test(text()));
       ok('staff sees own ไปราชการ (view only)', /ไปราชการของฉัน/.test(text()) && /ชนวันลา/.test(text()) && !/ทดสอบคร่อมเสาร์/.test(text()) && !$('[data-act="duty-edit"]'));
       ok('staff sees cancelled leave, no HR buttons', !!$('tr.cancelled') && !$('[data-k^="rst:"]') && !$('[data-act="rv"]') && !$('[data-k^="del:"]'));
       ok('staff has no cancel menu', $('#tabs').hidden && !/ยกเลิกวันลา ปีงบประมาณ/.test($('#app').innerText));
