@@ -1269,31 +1269,42 @@ function readDuty(){
   if(g("du_place")) d.place=g("du_place").value; if(g("du_subject")) d.subject=g("du_subject").value; if(g("du_doc")) d.docNo=g("du_doc").value;
   if(g("du_xname")){ d.xName=g("du_xname").value; d.xPos=g("du_xpos").value; d.xLvl=g("du_xlvl").value; }
 }
-// เพิ่มผู้ร่วมคณะภายนอกจากช่องกรอก · คืน false ถ้ายังไม่ได้พิมพ์ชื่อ
+// ชื่อที่พิมพ์ตรงกับบุคลากรคนเดียว (ไม่สนคำนำหน้า/เว้นวรรคเกิน) → คืนคนนั้น
+const dutyBare = n => spNorm(n).replace(/^(นางสาว|นาย|นาง|น\.ส\.|ดร\.|ว่าที่ ?ร\.?ต\.?(หญิง)?)\s*/,"");
+function dutyStaffByName(n){ const k=dutyBare(n), L=k?staffList().filter(p=>dutyBare(p.name)===k):[]; return L.length===1?L[0]:null; }
+function clearDutyExtInputs(){ const d=dutyDraft(); d.xName=d.xPos=d.xLvl=""; ["du_xname","du_xpos","du_xlvl"].forEach(k=>{ const e=document.getElementById(k); if(e) e.value=""; }); }
+// เพิ่มผู้ร่วมคณะจากช่องกรอก (ชื่อตรงกับบุคลากร = เพิ่มเป็นบุคลากร นับวันทำงาน) · คืน false ถ้ายังไม่ได้พิมพ์ชื่อ
 function addDutyExt(){
   readDuty(); const d=dutyDraft(), n=(d.xName||"").trim();
   if(!n) return false;
-  d.ext.push({name:n, position:(d.xPos||"").trim(), level:d.xLvl||""}); d.xName=d.xPos=d.xLvl=""; ["du_xname","du_xpos","du_xlvl"].forEach(k=>{ const e=document.getElementById(k); if(e) e.value=""; });
+  const p=dutyStaffByName(n);
+  if(!p) d.ext.push({name:n, position:(d.xPos||"").trim(), level:d.xLvl||""});
+  else if(d.staffIds.includes(p._id)) toast(p.name+" อยู่ในคณะแล้ว");
+  else { d.staffIds.push(p._id); toast(p.name+" เป็นบุคลากรในหน่วยงาน: เพิ่มและนับวันทำงานให้แล้ว"); }
+  clearDutyExtInputs();
   return true;
 }
 const dutyRange = r => `${thDate(r.start)}${r.end!==r.start?" – "+thDate(r.end):""}`;
 const dutyPos = m => [m.p, m.l].filter(Boolean).join("");
-// ค้นหาผู้ร่วมคณะภายนอกที่เคยบันทึก (du_xname) · เลือก = เติมชื่อ ตำแหน่ง ระดับ แล้วกด + เพิ่ม
+// ค้นหาผู้ร่วมคณะ (du_xname): บุคลากรในหน่วยงานก่อน (เลือก = เข้าคณะทันที) · ตามด้วยคนนอกที่เคยบันทึก (เลือก = เติมชื่อ ตำแหน่ง ระดับ แล้วกด + เพิ่ม)
 const XS = {items:[], idx:-1};
 function xsOpen(q){
   const box=document.getElementById("du_xlist"), inp=document.getElementById("du_xname"); if(!box||!inp) return;
   const have=new Set(dutyDraft().ext.map(x=>spNorm(x.name))), w=spNorm(q).split(" ").filter(Boolean);
-  XS.items=(S.dutyPeople||[]).filter(m=>!have.has(spNorm(m.n)) && w.every(x=>spNorm(`${m.n} ${m.p} ${m.l}`).includes(x))).slice(0,30);
+  const inParty=new Set(dutyDraft().staffIds), names=new Set(staffList().map(p=>dutyBare(p.name)));
+  XS.items=[...spFilter(q).filter(p=>!inParty.has(p._id)).slice(0,60).map(p=>({n:p.name, sid:p._id, s:[posLine(p),orgLine(p)].filter(Boolean).join(" · ")})),
+    ...(S.dutyPeople||[]).filter(m=>!have.has(spNorm(m.n)) && !names.has(dutyBare(m.n)) && w.every(x=>spNorm(`${m.n} ${m.p} ${m.l}`).includes(x))).slice(0,30)];
   if(XS.idx>=XS.items.length) XS.idx=-1;
   if(!XS.items.length && !w.length){ xsClose(); return; }
-  box.innerHTML = XS.items.map((m,i)=>`<li role="option" id="xs_${i}" data-xp="${i}" aria-selected="${i===XS.idx}"><b>${spHi(m.n,q)}</b><small>${spHi(dutyPos(m)||"-",q)} · เคยร่วมคณะ ${fmtN(m.c)} ครั้ง</small></li>`).join("")
-    + `<li class="sp-none" aria-disabled="true">${XS.items.length?"ไม่เจอชื่อ? ":"ไม่พบชื่อที่เคยบันทึก "}พิมพ์ชื่อ ตำแหน่ง ระดับเอง แล้วกด + เพิ่ม</li>`;
+  box.innerHTML = XS.items.map((m,i)=>`<li role="option" id="xs_${i}" data-xp="${i}" aria-selected="${i===XS.idx}"><b>${spHi(m.n,q)}</b><small>${m.sid?`${spHi(m.s||"-",q)} · บุคลากรในหน่วยงาน`:`${spHi(dutyPos(m)||"-",q)} · หน่วยงานอื่น · เคยร่วมคณะ ${fmtN(m.c)} ครั้ง`}</small></li>`).join("")
+    + `<li class="sp-none" aria-disabled="true">${XS.items.length?"ไม่เจอชื่อ? ":"ไม่พบชื่อ "}พิมพ์ชื่อ ตำแหน่ง ระดับเอง แล้วกด + เพิ่ม</li>`;
   box.hidden=false; inp.setAttribute("aria-expanded","true");
   if(XS.idx>=0){ inp.setAttribute("aria-activedescendant","xs_"+XS.idx); document.getElementById("xs_"+XS.idx)?.scrollIntoView({block:"nearest"}); } else inp.removeAttribute("aria-activedescendant");
 }
 function xsClose(){ const box=document.getElementById("du_xlist"), inp=document.getElementById("du_xname"); if(box) box.hidden=true; if(inp){ inp.setAttribute("aria-expanded","false"); inp.removeAttribute("aria-activedescendant"); } XS.idx=-1; }
 function xsPick(i){
   const m=XS.items[i], g=id=>document.getElementById(id); if(!m) return;
+  if(m.sid){ readDuty(); const d=dutyDraft(); if(!d.staffIds.includes(m.sid)) d.staffIds.push(m.sid); clearDutyExtInputs(); xsClose(); render(); g("du_xname")?.focus(); return; }
   g("du_xname").value=m.n; g("du_xpos").value=m.p||""; const sel=g("du_xlvl");
   if(m.l && ![...sel.options].some(o=>o.value===m.l)) sel.add(new Option(m.l, m.l));
   sel.value=m.l||""; xsClose(); readDuty(); document.querySelector('[data-act="du-xadd"]')?.focus();
@@ -1332,9 +1343,9 @@ function viewDuty(){
     <h3 style="margin:0">${d.gid?"แก้ไขรายการไปราชการ":"+ บันทึกไปราชการ"}</h3>
     <div class="field"><span>คณะที่ไป: บุคลากรในหน่วยงาน (เลือกได้หลายคน · กด ☆ เพื่อตั้งหัวหน้าคณะ)</span>${staffPicker("du_staff_q", "ค้นหาบุคลากรที่ไปราชการ", null, "พิมพ์ชื่อ ตำแหน่ง หรือกลุ่มงาน แล้วเลือก")}</div>
     ${chips?`<div class="row" style="gap:8px;margin-top:-6px">${chips}</div>`:""}
-    <div class="field"><span>ผู้ร่วมคณะจากหน่วยงานอื่น (ถ้ามี · ค้นหาชื่อที่เคยบันทึก แล้วกด + เพิ่ม · ไม่นับวันทำงานในระบบ)</span>
+    <div class="field"><span>ผู้ร่วมคณะ (ถ้ามี · ค้นชื่อบุคลากรในหน่วยงานหรือคนที่เคยบันทึก · ไม่เจอให้พิมพ์เองแล้วกด + เพิ่ม · คนจากหน่วยงานอื่นไม่นับวันทำงานในระบบ)</span>
       <div class="row" style="gap:8px"><div class="sp-box" style="flex:1 1 240px"><span class="sp-ic" aria-hidden="true">⌕</span><input id="du_xname" maxlength="150" role="combobox" aria-expanded="false" aria-controls="du_xlist" aria-autocomplete="list" autocomplete="off" spellcheck="false"
-          placeholder="ค้นหาชื่อที่เคยบันทึก หรือพิมพ์ชื่อใหม่" aria-label="ชื่อ-สกุล ผู้ร่วมคณะ" value="${esc(d.xName||"")}"><ul id="du_xlist" class="sp-list" role="listbox" aria-label="ผู้ร่วมคณะที่เคยบันทึก" hidden></ul></div>
+          placeholder="ค้นหาชื่อ-นามสกุล หรือพิมพ์ชื่อใหม่" aria-label="ชื่อ-สกุล ผู้ร่วมคณะ" value="${esc(d.xName||"")}"><ul id="du_xlist" class="sp-list" role="listbox" aria-label="รายชื่อผู้ร่วมคณะ" hidden></ul></div>
         <input id="du_xpos" maxlength="150" placeholder="ตำแหน่ง เช่น นักวิชาการสาธารณสุข" aria-label="ตำแหน่ง ผู้ร่วมคณะ" value="${esc(d.xPos||"")}" style="flex:1 1 200px">
         <select id="du_xlvl" aria-label="ระดับ ผู้ร่วมคณะ" style="flex:0 1 170px"><option value="">ระดับ</option>${levelOptions(d.xLvl||"")}</select>
         <button type="button" class="ghost" data-act="du-xadd">+ เพิ่ม</button></div>

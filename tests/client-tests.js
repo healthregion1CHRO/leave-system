@@ -361,6 +361,24 @@
       const pRow = () => ([...document.querySelectorAll('#app tbody tr')].find(tr => /ประชุมคณะ/.test(tr.innerText)) || {});
       ok('party: saved + shown as one row, head first', pxRows.length === 1 && pxRows[0][4] === 'หัวหน้าคณะ' && /คณะ 2 คน/.test(pRow().innerText || '') && /★\s*นายภายนอก ทดสอบ/.test(pRow().innerText || ''), JSON.stringify(pxRows) + (pRow().innerText || ''));
       await click(pRow().querySelector('[data-act="duty-edit"]'));
+      // ช่องผู้ร่วมคณะ: ค้นบุคลากรในหน่วยงานก่อน · เลือก/พิมพ์ชื่อตรง = เข้าเป็นบุคลากร (นับวันทำงาน) ไม่ใช่คนนอก
+      await click('[data-act="du-reset"]');
+      const nStaff = () => document.querySelectorAll('[data-act="du-unpick"]').length, nExt = () => document.querySelectorAll('#dutyForm .du-chip.ext').length;
+      $('#du_xname').focus(); await setv('#du_xname', 'ทดสอบ', 'input');
+      const xLi = [...document.querySelectorAll('#du_xlist li[data-xp]')].map(l => l.textContent);
+      ok('companion: staff listed before past externals', xLi.length === 2 && /นายทดสอบ ผู้ดูแล/.test(xLi[0]) && /นายภายนอก ทดสอบ/.test(xLi[1]), xLi.join('|'));
+      await setv('#du_xname', 'ก้อนแก้ว  กิตติ', 'input');
+      $('#du_xname').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await wait();
+      $('#du_xname').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait();
+      ok('companion: picking staff adds a staff chip, not external', nStaff() === 1 && nExt() === 0 && $('#du_xname').value === '', $('#dutyForm').innerText);
+      await setv('#du_xname', 'กิตติ', 'input');
+      ok('companion: staff already in party not suggested', ![...document.querySelectorAll('#du_xlist li[data-xp]')].some(l => /กิตติ/.test(l.textContent)));
+      await setv('#du_xname', 'บานเย็น  แสงแก้ว', 'input'); await click('[data-act="du-xadd"]');
+      ok('companion: typed staff name (no title) → staff', nStaff() === 2 && nExt() === 0, $('#dutyForm').innerText);
+      await setv('#du_xname', 'นางสาวบานเย็น แสงแก้ว', 'input'); await click('[data-act="du-xadd"]');
+      ok('companion: same staff not added twice', nStaff() === 2 && nExt() === 0 && /อยู่ในคณะแล้ว/.test($('#toast').textContent), $('#toast').textContent);
+      await setv('#du_xname', 'นางคนใหม่ จากที่อื่น', 'input'); await click('[data-act="du-xadd"]');
+      ok('companion: unknown typed name → external', nStaff() === 2 && nExt() === 1, $('#dutyForm').innerText);
       // ค้นหาในตาราง: แยกทีละคำ (เว้นวรรคเกิน · นามสกุลก่อนชื่อ · สองคนในคณะเดียวกัน) + ไฮไลต์ชื่อที่ตรง
       await click('[data-act="du-reset"]');
       for (const q of ['นายภายนอก  ทดสอบ', 'ทดสอบ ภายนอก', 'แสงแก้ว  บานเย็น', 'บานเย็น ภายนอก', ' ภายนอก ']) {
