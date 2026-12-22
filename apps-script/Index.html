@@ -416,6 +416,7 @@ button.del-strong{background:var(--danger);color:#fff;border-color:var(--danger)
 .sp-list li small{color:var(--muted);font-size:.82rem}
 .sp-list li[aria-selected="true"],.sp-list li[data-sp]:hover{background:var(--accent-soft)}
 .sp-list li.sp-none,.sp-list li.sp-more{cursor:default;color:var(--muted);font-size:.85rem}
+.du-hit mark{background:var(--per-soft);color:var(--per);border-radius:4px;padding:0 2px}
 .sp-list mark{background:transparent;color:var(--accent-strong,var(--accent));font-weight:700}
 .sp-sel{color:var(--muted);margin-top:4px;display:block}
 .lc-stats{margin:4px 0 14px}
@@ -1297,9 +1298,15 @@ function xsPick(i){
   if(m.l && ![...sel.options].some(o=>o.value===m.l)) sel.add(new Option(m.l, m.l));
   sel.value=m.l||""; xsClose(); readDuty(); document.querySelector('[data-act="du-xadd"]')?.focus();
 }
+// ไฮไลต์ทุกคำที่ค้นหา (ตารางไปราชการ)
+function dutyHi(text, words){
+  const t=String(text||""); if(!words || !words.length) return esc(t);
+  const re=new RegExp("("+[...words].sort((a,b)=>b.length-a.length).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")","gi");
+  return t.split(re).map((x,i)=>i%2?"<mark>"+esc(x)+"</mark>":esc(x)).join("");
+}
 // รายชื่อคณะแบบย่อ (ใช้ในตาราง) · skip = staffId ที่ไม่ต้องแสดง (ตัวเอง)
-const dutyParty = (party, skip) => (party||[]).filter(m=>!skip || m.sid!==skip).map(m=>
-  `<span class="du-chip mini${m.x?" ext":""}"${m.x&&dutyPos(m)?` title="${esc(dutyPos(m))}"`:""}>${m.h?'<b title="หัวหน้าคณะ">★</b> ':""}${esc(m.n)}${m.x&&dutyPos(m)?` <small>· ${esc(dutyPos(m))}</small>`:""}</span>`).join("");
+const dutyParty = (party, skip, words) => (party||[]).filter(m=>!skip || m.sid!==skip).map(m=>
+  `<span class="du-chip mini${m.x?" ext":""}"${m.x&&dutyPos(m)?` title="${esc(dutyPos(m))}"`:""}>${m.h?'<b title="หัวหน้าคณะ">★</b> ':""}${dutyHi(m.n,words)}${m.x&&dutyPos(m)?` <small>· ${dutyHi(dutyPos(m),words)}</small>`:""}</span>`).join("");
 // รวมแถวไปราชการเป็นคณะ (gid เดียวกัน)
 function dutyGroups(){
   const by=new Map();
@@ -1307,19 +1314,19 @@ function dutyGroups(){
   return [...by.values()].map(g=>{ const party=(g.r.party||[]).filter(m=>m.x || S.staff.get(m.sid)); return {...g, party}; });
 }
 function viewDuty(){
-  const d=dutyDraft(), [fs,fe]=fyRange(S.fy), q=(S.dutyQ||"").trim().toLowerCase();
+  const d=dutyDraft(), [fs,fe]=fyRange(S.fy), q=spNorm(S.dutyQ), qw=q.split(" ").filter(Boolean);
   const nDays = d.start && d.end && d.end>=d.start ? workingDays(d.start, d.end, "full") : 0;
   const star = (k, name) => `<button type="button" class="du-star" data-act="du-head" data-id="${esc(k)}" aria-pressed="${d.head===k}" title="${d.head===k?"หัวหน้าคณะ (กดอีกครั้งเพื่อยกเลิก)":"ตั้งเป็นหัวหน้าคณะ"}" aria-label="ตั้ง ${esc(name)} เป็นหัวหน้าคณะ">${d.head===k?"★":"☆"}</button>`;
   const chips = d.staffIds.map(id=>S.staff.get(id)).filter(Boolean).map(p=>{ const id=p._id||p.id; return `<span class="du-chip">${star("s:"+id, p.name)}${esc(p.name)}<button type="button" data-act="du-unpick" data-id="${esc(id)}" aria-label="เอา ${esc(p.name)} ออก">✕</button></span>`; }).join("");
   const xchips = d.ext.map((x,i)=>{ const pos=[x.position,x.level].filter(Boolean).join(""); return `<span class="du-chip ext">${star("x:"+i, x.name)}${esc(x.name)}${pos?` <small>· ${esc(pos)}</small>`:""}<button type="button" data-act="du-xdel" data-id="${i}" aria-label="เอา ${esc(x.name)} ออก">✕</button></span>`; }).join("");
   const nS=d.staffIds.length, nX=d.ext.length, nAll=nS+nX;
   const rows = dutyGroups().filter(g=>g.r.start<=fe && g.r.end>=fs)
-    .filter(g=>!q || `${g.party.map(m=>m.n+" "+dutyPos(m)).join(" ")} ${g.r.place} ${g.r.subject} ${g.r.docNo}`.toLowerCase().includes(q))
+    .filter(g=>{ if(!qw.length) return true; const t=spNorm(`${g.party.map(m=>m.n+" "+dutyPos(m)).join(" ")} ${g.r.place} ${g.r.subject} ${g.r.docNo}`); return qw.every(w=>t.includes(w)); })
     .sort((a,b)=>b.r.start.localeCompare(a.r.start) || (a.party[0]?.n||"").localeCompare(b.party[0]?.n||"","th"));
   const acts = g => S.confirmKey==="dd:"+g.gid
     ? `<span class="confirm"><button class="small danger" data-act="duty-del-ok" data-id="${esc(g.gid)}">${g.party.length>1?"ยืนยันลบทั้งคณะ":"ยืนยันลบ"}</button><button class="small ghost" data-act="cancel">ไม่ลบ</button></span>`
     : `<div class="acts"><button class="edit" data-act="duty-edit" data-id="${esc(g.gid)}" title="แก้ไข">${ICON.edit}<span>${g.party.length>1?"แก้ไขคณะ":"แก้ไข"}</span></button><button class="del" data-act="duty-del" data-id="${esc(g.gid)}" title="ลบ">${ICON.trash}<span>ลบ</span></button></div>`;
-  const who = g => g.party.length>1 ? `<b>คณะ ${g.party.length} คน</b><div class="du-party">${dutyParty(g.party)}</div>` : `<b>${esc(g.party[0]?.n||"-")}</b>`;
+  const who = g => g.party.length>1 ? `<b>คณะ ${g.party.length} คน</b><div class="du-party du-hit">${dutyParty(g.party, null, qw)}</div>` : `<b class="du-hit">${dutyHi(g.party[0]?.n||"-", qw)}</b>`;
   return `<div class="row"><div><h2 style="margin:0">ไปราชการ</h2><span class="muted">บันทึกการไปราชการของบุคลากร · นับเป็นวันทำงาน ไม่หักวันลา</span></div></div>
   <form class="panel" id="dutyForm" style="display:flex;flex-direction:column;gap:14px" novalidate>
     <h3 style="margin:0">${d.gid?"แก้ไขรายการไปราชการ":"+ บันทึกไปราชการ"}</h3>

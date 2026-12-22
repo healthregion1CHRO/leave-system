@@ -361,6 +361,18 @@
       const pRow = () => ([...document.querySelectorAll('#app tbody tr')].find(tr => /ประชุมคณะ/.test(tr.innerText)) || {});
       ok('party: saved + shown as one row, head first', pxRows.length === 1 && pxRows[0][4] === 'หัวหน้าคณะ' && /คณะ 2 คน/.test(pRow().innerText || '') && /★\s*นายภายนอก ทดสอบ/.test(pRow().innerText || ''), JSON.stringify(pxRows) + (pRow().innerText || ''));
       await click(pRow().querySelector('[data-act="duty-edit"]'));
+      // ค้นหาในตาราง: แยกทีละคำ (เว้นวรรคเกิน · นามสกุลก่อนชื่อ · สองคนในคณะเดียวกัน) + ไฮไลต์ชื่อที่ตรง
+      await click('[data-act="du-reset"]');
+      for (const q of ['นายภายนอก  ทดสอบ', 'ทดสอบ ภายนอก', 'แสงแก้ว  บานเย็น', 'บานเย็น ภายนอก', ' ภายนอก ']) {
+        await setv('#du_q', q, 'input');
+        ok('duty search by words: [' + q + ']', !!pRow().innerText, $('#app').innerText.slice(-300));
+      }
+      await setv('#du_q', 'บานเย็น ภายนอก', 'input');
+      ok('duty search: both matched names highlighted', [...pRow().querySelectorAll('.du-party mark')].map(x => x.textContent).sort().join('|') === ['บานเย็น', 'ภายนอก'].sort().join('|'), pRow().innerHTML);
+      await setv('#du_q', 'ภายนอก ไม่มีคำนี้', 'input');
+      ok('duty search: every word must match', !pRow().innerText && /ไม่พบรายการที่ค้นหา/.test(text()));
+      await setv('#du_q', '', 'input');
+      ok('duty search: cleared → no highlight', !!pRow().innerText && !pRow().querySelector('mark'));
       // ค้นหาผู้ร่วมคณะที่เคยบันทึก → เติมตำแหน่ง/ระดับ
       await click('[data-act="du-reset"]');
       $('#du_xname').focus(); await setv('#du_xname', 'ภายนอก', 'input');
