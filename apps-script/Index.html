@@ -294,9 +294,10 @@ table.wc-grid{border-collapse:separate;border-spacing:0;font-size:.8rem;width:ma
 .rj-form input{min-width:200px;padding:5px 8px}
 .kind-edit{display:block;margin-top:6px;border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:.82rem;cursor:pointer;text-align:left}
 .kind-edit:hover,.kind-edit:focus-visible{color:var(--accent-strong);text-decoration:underline}
-.kind-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;max-width:220px}
-.kind-form select{padding:5px 8px}
-.kind-form label{display:inline-flex;gap:4px;align-items:center;font-size:.88rem}
+.el-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.el-grid .chk{display:inline-flex;align-items:center;gap:8px;padding:9px 0;font-weight:500}
+.el-err{color:var(--danger);font-size:.9rem;font-weight:600}
+@media (max-width:520px){.el-grid{grid-template-columns:1fr}.el-grid .el-em>span:first-child{display:none}}
 .by{display:block;font-size:.78rem;color:var(--muted)}
 .reason{display:block;font-size:.8rem;color:var(--danger);white-space:normal}
 tr.is-pending{background:color-mix(in srgb,var(--pend-soft) 40%,transparent)}
@@ -775,14 +776,40 @@ function reviewSeg(l, t){
     <button type="submit" class="small danger">ยืนยันไม่อนุมัติ</button><button type="button" class="small ghost" data-act="cancel">ปิด</button></form>` : "";
   return `<div class="seg" role="group" aria-label="${t==="cx"?"พิจารณาคำขอยกเลิก":"พิจารณาใบลา"}">${btns}</div>${form}`;
 }
-// HR แก้ไขประเภทการลา: ลิงก์ “✎ แก้ไขประเภท” ใต้ป้ายประเภท → ฟอร์มเลือกประเภท (+ ฉุกเฉิน เฉพาะลากิจส่วนตัว)
+// HR แก้ไขใบลา: ลิงก์ “✎ แก้ไขใบลา” ใต้ป้ายประเภท → หน้าต่างแก้ประเภท วันที่ ช่วงเวลา และวันทำการ
 function kindEditHtml(l){
-  if(S.confirmKey!=="kind:"+l.id) return `<button type="button" class="kind-edit" data-act="ask" data-k="kind:${esc(l.id)}"><span aria-hidden="true">✎</span> แก้ไขประเภท</button>`;
-  const opts=Object.keys(KINDS).map(k=>`<option value="${k}" ${l.kind===k?"selected":""}>${KINDS[k].label}</option>`).join("");
-  return `<form class="kind-form" id="kindForm" data-id="${esc(l.id)}"><select id="kd_kind" aria-label="ประเภทการลา">${opts}</select>
-    <label id="kd_emerg_w" ${l.kind==="personal"?"":"hidden"}><input type="checkbox" id="kd_emerg" ${l.emergency?"checked":""}>ฉุกเฉิน</label>
-    <button type="submit" class="small primary">บันทึก</button><button type="button" class="small ghost" data-act="cancel">ปิด</button></form>`;
+  return `<button type="button" class="kind-edit" data-act="edit-leave" data-id="${esc(l.id)}"><span aria-hidden="true">✎</span> แก้ไขใบลา</button>`;
 }
+// รายการที่ยกเลิกแล้ว/มีคำขอยกเลิก: แก้ได้เฉพาะประเภท (ตรงกับเงื่อนไขฝั่งเซิร์ฟเวอร์)
+const leaveDatesLocked = l => !!l && (l.cancelled || l.cx==="pending" || l.cx==="approved");
+function editLeaveModal(){
+  const e=S.editLeave, l=e && findLeave(e.id); if(!l) return "";
+  const p=S.staff.get(l.staffId), locked=leaveDatesLocked(l);
+  const one=e.start && e.start===e.end;
+  const auto=workingDays(e.start, e.end, one?e.half:"full");
+  const days=e.days!==""?e.days:auto;
+  const fyBad=e.start && e.end && fyOfIso(e.start)!==fyOfIso(e.end);
+  const err = !e.start||!e.end ? "ระบุวันที่ลา" : e.end<e.start ? "วันที่ถึง ต้องไม่ก่อนวันที่ตั้งแต่" : fyBad ? "ช่วงลาคร่อมสองปีงบประมาณ" : !(Number(days)>0) ? "ช่วงวันที่ไม่มีวันทำการ" : "";
+  const opts=Object.keys(KINDS).map(k=>`<option value="${k}" ${e.kind===k?"selected":""}>${KINDS[k].label}</option>`).join("");
+  const dis=locked?"disabled":"";
+  return `<div class="overlay" data-act="overlay"><form class="modal sm el-modal" id="editLeaveForm" role="dialog" aria-modal="true" aria-labelledby="elTitle">
+    <div class="m-head"><span class="badge">${ICON.edit}</span><div><h3 id="elTitle">แก้ไขใบลา</h3><span class="muted" style="font-size:.85rem">${esc(p?p.name:"")} · ${stPill(l.status)}</span></div></div>
+    <div class="m-body">
+      <div class="el-grid">
+        <label class="field"><span>ประเภทการลา</span><select id="el_kind">${opts}</select></label>
+        <label class="field el-em" ${e.kind==="personal"?"":"hidden"}><span>&nbsp;</span><span class="chk"><input type="checkbox" id="el_emerg" ${e.emergency?"checked":""}> ลากิจฉุกเฉิน</span></label>
+        <div class="field"><span>ตั้งแต่วันที่</span>${locked?`<input value="${esc(isoToBE(e.start))}" disabled>`:dateField("el_start", e.start, {label:"ตั้งแต่วันที่"})}</div>
+        <div class="field"><span>ถึงวันที่</span>${locked?`<input value="${esc(isoToBE(e.end))}" disabled>`:dateField("el_end", e.end, {label:"ถึงวันที่"})}</div>
+        <label class="field"><span>ช่วงเวลา</span><select id="el_half" ${dis||(!one?"disabled":"")}><option value="full" ${e.half==="full"||!one?"selected":""}>เต็มวัน</option><option value="am" ${one&&e.half==="am"?"selected":""}>ครึ่งวันเช้า</option><option value="pm" ${one&&e.half==="pm"?"selected":""}>ครึ่งวันบ่าย</option></select></label>
+        <label class="field"><span>วันทำการ (คำนวณอัตโนมัติ ${fmtN(auto)} วัน)</span><input id="el_days" inputmode="decimal" value="${esc(String(days))}" ${dis}></label>
+      </div>
+      ${locked?`<div class="notice">รายการนี้มีการยกเลิกวันลา แก้ไขได้เฉพาะประเภท ถ้าต้องการแก้วันที่ ให้คืนสถานะที่เมนู ยกเลิกวันลา ก่อน</div>`
+        :`<div class="notice">วันทำการนับเฉพาะจันทร์–ศุกร์ ไม่รวมวันหยุดราชการ · สถานะการพิจารณาคงเดิม${l.status==="approved"?" · วันลาที่หักจะคำนวณใหม่ตามข้อมูลที่แก้":""}</div>`}
+      ${err&&!locked?`<div class="el-err" role="alert">${err}</div>`:""}
+    </div>
+    <div class="m-foot"><button type="button" class="ghost" data-act="edit-leave-close">ยกเลิก</button><button type="submit" class="primary" ${err&&!locked?"disabled":""}>บันทึกการแก้ไข</button></div></form></div>`;
+}
+const fyOfIso = iso => { const y=+iso.slice(0,4), m=+iso.slice(5,7); return (m>=10?y+1:y)+543; };
 const cxRange = l => l.cxFrom ? `${thDate(l.cxFrom)}${l.cxTo&&l.cxTo!==l.cxFrom?" – "+thDate(l.cxTo):""}` : "ทั้งรายการ";
 // คอลัมน์สถานะ: ผลพิจารณาใบลา + คำขอยกเลิก (ถ้ามี)
 function statusCell(l){
@@ -1777,7 +1804,7 @@ function render(){
   }
   const $m = document.getElementById("modal");
   if(document.getElementById("s_name")) captureStaffForm();
-  const mh = S.pwModal ? pwModalHtml() : S.isHR && S.exported?.dialog ? exportModal() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
+  const mh = S.pwModal ? pwModalHtml() : S.isHR && S.editLeave ? editLeaveModal() : S.isHR && S.exported?.dialog ? exportModal() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
   if(S._mh !== mh){ $m.innerHTML = mh; S._mh = mh; }
   document.body.style.overflow = mh ? "hidden" : "";
   if(aid){ const el=document.getElementById(aid); if(el){ el.focus(); try{ if(sel!=null) el.setSelectionRange(sel,sel); }catch(e){} } }
@@ -1798,6 +1825,8 @@ document.addEventListener("click", async ev => {
   if(a==="pw-toggle"){ const i=document.getElementById("lg_pw"); if(i){ i.type=i.type==="password"?"text":"password"; t.textContent=i.type==="password"?"แสดง":"ซ่อน"; } return; }
   if(a==="reset-open"){ S.resetFor=id; render(); document.getElementById("r_cid")?.focus(); return; }
   if(a==="reset-close"){ S.resetFor=null; render(); return; }
+  if(a==="edit-leave"){ const l=findLeave(id); if(!l) return; S.editLeave={id, kind:l.kind, emergency:!!l.emergency, start:l.start, end:l.end, half:l.half||"full", days:""}; render(); document.getElementById("el_kind")?.focus(); return; }
+  if(a==="edit-leave-close"){ S.editLeave=null; render(); return; }
   if(a==="preview"){ S.previewAs=id; render(); window.scrollTo(0,0); return; }
   if(a==="preview-close"){ S.previewAs=null; render(); return; }
   if(a==="wc-mode"){ S.wcMode=t.dataset.m; if(S.wcMode!=="day") S.wcYm=(S.wcDay||todayIso()).slice(0,7); render(); return; }
@@ -1865,7 +1894,7 @@ document.addEventListener("click", async ev => {
   else if(a==="sreq-rj-cancel"){ S.sreqRj=null; render(); }
   else if(a==="ask-del-staff"){ captureStaffForm(); S.delStaff=id; render(); document.getElementById("confirmDel")?.focus(); }
   else if(a==="cancel-del"){ S.delStaff=null; render(); }
-  else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); } }
+  else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.editLeave) S.editLeave=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); } }
   else if(a==="edit-staff"){ const p=S.staff.get(id); S.editStaff={id,name:p.name||"",position:p.position||"",level:p.level||"",group:groupOf(p),section:p.section||"",ptype:p.ptype||"gov",role:p.role||"บุคลากร",cid:""}; render(); document.getElementById("s_name")?.focus(); }
   else if(a==="cancel-staff"){ S.editStaff=null; render(); }
   else if(a==="del-staff"){ const nm=S.staff.get(id)?.name||""; S.delStaff=null; if(S.editStaff?.id===id) S.editStaff=null; if(S.personId===id && S.view==="person") S.view="summary"; render();
@@ -1919,7 +1948,7 @@ document.addEventListener("keydown", ev => {
     if(ev.key==="Enter"){ ev.preventDefault(); if(open && SP.items[SP.idx]) spPick(SP.items[SP.idx]._id); return; }
     if(ev.key==="Escape" && open){ ev.preventDefault(); ev.stopPropagation(); spClose(); return; }
   }
- if(ev.key==="Escape" && S.tdp){ S.tdp=null; render(); return; } if(ev.key==="Escape" && (S.exported||S.delStaff||S.editStaff||S.resetFor||S.pwModal)){ if(S.pwModal) S.pwModal=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); return; } if(ev.key==="Enter" && ev.target.matches("tr[data-act]")) ev.target.click(); });
+ if(ev.key==="Escape" && S.tdp){ S.tdp=null; render(); return; } if(ev.key==="Escape" && (S.exported||S.delStaff||S.editStaff||S.resetFor||S.pwModal||S.editLeave)){ if(S.pwModal) S.pwModal=null; else if(S.editLeave) S.editLeave=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); return; } if(ev.key==="Enter" && ev.target.matches("tr[data-act]")) ev.target.click(); });
 $fy.addEventListener("change", () => { S.fy = Number($fy.value); render(); });
 
 function readDraft(){
@@ -1976,7 +2005,13 @@ document.addEventListener("change", ev => {
   if(id==="sgroup"){ S.sGroup=ev.target.value; resetPages(); render(); }
   if(id==="astatus"){ S.aStatus=ev.target.value; resetPages(); render(); }
   if(id==="cxl_from"||id==="cxl_to"){ cxlUpdate(); return; }
-  if(id==="kd_kind"){ const w=document.getElementById("kd_emerg_w"); if(w) w.hidden=ev.target.value!=="personal"; return; }
+  if(S.editLeave && /^el_/.test(id)){ const e=S.editLeave, g=x=>document.getElementById(x);
+    if(id==="el_kind"){ e.kind=g("el_kind").value; if(e.kind!=="personal") e.emergency=false; }
+    else if(id==="el_emerg") e.emergency=g("el_emerg").checked;
+    else if(id==="el_half"){ e.half=g("el_half").value; e.days=""; }
+    else if(id==="el_days") e.days=g("el_days").value.trim();
+    else if(id==="el_start_txt"||id==="el_end_txt"){ e.start=g("el_start")?.value||""; e.end=g("el_end")?.value||""; if(e.start!==e.end) e.half="full"; e.days=""; }
+    render(); return; }
   if(id==="s_group"){ captureStaffForm(); if(!sectionsOf(S.editStaff.group).includes(S.editStaff.section)) S.editStaff.section=""; render(); }
 });
 document.addEventListener("change", ev => {
@@ -2034,10 +2069,12 @@ document.addEventListener("submit", async ev => {
         : r.whole?"ยกเลิกวันลาแล้ว วันที่ยกเลิกไม่นับเป็นวันลา":`ยกเลิก ${thDate(r.from)}${r.from!==r.to?" – "+thDate(r.to):""} แล้ว วันที่เหลือยังนับเป็นวันลา`); }catch(e){}
     return;
   }
-  if(f.id==="kindForm"){
-    const kind=document.getElementById("kd_kind").value, em=kind==="personal" && !!document.getElementById("kd_emerg")?.checked;
-    S.confirmKey=null;
-    try{ await call("changeLeaveKind", f.dataset.id, kind, em); toast(`แก้ไขประเภทเป็น ${KINDS[kind].label} แล้ว`); }catch(e){}
+  if(f.id==="editLeaveForm"){
+    const e=S.editLeave; if(!e) return;
+    const dv=document.getElementById("el_days"); if(dv && !dv.disabled) e.days=dv.value.trim();
+    const auto=workingDays(e.start, e.end, e.start===e.end?e.half:"full");
+    const payload={kind:e.kind, emergency:e.kind==="personal"&&!!e.emergency, start:e.start, end:e.end, half:e.start===e.end?e.half:"full", days:e.days===""||Number(e.days)===auto?"":e.days};
+    try{ await call("updateLeave", e.id, payload); S.editLeave=null; render(); toast("บันทึกการแก้ไขใบลาแล้ว"); }catch(err){}
     return;
   }
   if(f.id==="rjForm"){

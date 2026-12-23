@@ -696,6 +696,42 @@ function changeLeaveKind(token, leaveId, kind, emergency) {
   return { data: buildData_(s) };
 }
 
+// HR แก้ไขใบลา: ประเภท · ฉุกเฉิน (เฉพาะลากิจส่วนตัว) · ตั้งแต่/ถึง · ช่วงเวลา (ครึ่งวันเฉพาะลาวันเดียว) · วันทำการ
+// วันทำการไม่ระบุ = คำนวณจากวันทำการ (ตัดเสาร์-อาทิตย์และวันหยุดราชการ) · ปีงบประมาณคำนวณใหม่จากวันที่
+// สถานะการพิจารณาคงเดิม · รายการที่ยกเลิกแล้ว/มีคำขอยกเลิก แก้ได้เฉพาะประเภท (ต้องคืนสถานะก่อนจึงแก้วันที่ได้)
+function updateLeave(token, leaveId, e) {
+  var s = requireHR_(token);
+  e = e || {};
+  if (!KIND_CODES[e.kind]) throw new Error('ประเภทการลาไม่ถูกต้อง');
+  if (!isIso_(e.start) || !isIso_(e.end) || e.end < e.start) throw new Error('วันที่ลาไม่ถูกต้อง');
+  if (fyOf_(e.start) !== fyOf_(e.end)) throw new Error('ช่วงลาคร่อมสองปีงบประมาณ กรุณาแยกเป็นสองรายการ');
+  var half = e.start === e.end && (e.half === 'am' || e.half === 'pm') ? e.half : 'full';
+  var days = Number(e.days);
+  if (e.days === '' || e.days == null) {
+    days = workDays_(e.start, e.end, holidayMap_());
+    if (half !== 'full') days = days ? 0.5 : 0;
+  }
+  if (!(days > 0) || days > 366) throw new Error('จำนวนวันทำการไม่ถูกต้อง (ช่วงวันที่ต้องมีวันทำการ)');
+  withLock_(function () {
+    var x = leaveAnyCtx_(leaveId), cur = x.cur;
+    var oldStart = isoCell_(cur[5]), oldEnd = isoCell_(cur[6]);
+    var cx = cxOf_(cur[14]);
+    var datesChanged = oldStart !== e.start || oldEnd !== e.end || String(cur[7] || 'full') !== half || Number(cur[8]) !== days;
+    if (datesChanged && (cx === 'pending' || cx === 'approved'))
+      throw new Error('รายการนี้มีการยกเลิกวันลาอยู่ แก้ไขได้เฉพาะประเภท ถ้าต้องการแก้วันที่ ให้คืนสถานะก่อน');
+    if (datesChanged) {
+      leaveRows_().forEach(function (y) {
+        if (String(y[0]) === String(leaveId) || String(y[1]) !== String(cur[1]) || isCancelled_(y[14]) || statusOf_(y[18]) === 'rejected') return;
+        var a = isoCell_(y[5]), b = isoCell_(y[6]);
+        if (a && b && !(e.end < a || e.start > b)) throw new Error('ช่วงวันที่ซ้อนกับใบลาอื่นของบุคคลนี้ (' + a + (a !== b ? ' ถึง ' + b : '') + ')');
+      });
+    }
+    x.sh.getRange(x.row, 6, 1, 2).setNumberFormat('@');
+    x.sh.getRange(x.row, 4, 1, 7).setValues([[e.kind, e.kind === 'personal' && !!e.emergency, e.start, e.end, half, days, fyOf_(e.start)]]);
+  });
+  return { data: buildData_(s) };
+}
+
 function deleteLeave(token, leaveId) {
   var s = requireHR_(token);
   withLock_(function () { deleteWhere_(SH.LEAVES, 1, leaveId); deleteWhere_(SH.PENDING, 1, leaveId); });
@@ -1477,7 +1513,7 @@ function apiFn_(name) {
   var api = {
     login: login, logout: logout, bootstrap: bootstrap, changePassword: changePassword,
     saveStaff: saveStaff, deleteStaff: deleteStaff, resetPassword: resetPassword,
-    addLeave: addLeave, deleteLeave: deleteLeave, changeLeaveKind: changeLeaveKind, cancelLeave: cancelLeave, restoreLeave: restoreLeave, saveCarry: saveCarry, saveTypes: saveTypes,
+    addLeave: addLeave, deleteLeave: deleteLeave, changeLeaveKind: changeLeaveKind, updateLeave: updateLeave, cancelLeave: cancelLeave, restoreLeave: restoreLeave, saveCarry: saveCarry, saveTypes: saveTypes,
     requestLeave: requestLeave, withdrawLeave: withdrawLeave, reviewLeave: reviewLeave,
     requestCancel: requestCancel, withdrawCancel: withdrawCancel, reviewCancel: reviewCancel,
     addHoliday: addHoliday, deleteHoliday: deleteHoliday, setAttendance: setAttendance,
