@@ -87,6 +87,22 @@ window.runServerTests = function () {
     ok('changeLeaveKind bad kind', throws(() => A.changeLeaveKind(T, 'manual1', 'xx'), /ประเภท/));
     ok('changeLeaveKind HR only', throws(() => A.changeLeaveKind(SL.token, 'manual1', 'sick')));
     ok('API exposes changeLeaveKind', !!A.apiFn_('changeLeaveKind'));
+    // updateLeave: แก้ประเภท + วันที่ (วันทำการคำนวณใหม่)
+    d = A.updateLeave(T, 'manual1', { kind: 'sick', start: '2026-11-09', end: '2026-11-13' }).data;
+    const u1 = d.leaves.find(x => x.id === 'manual1');
+    ok('updateLeave dates + auto days', u1.kind === 'sick' && u1.start === '2026-11-09' && u1.end === '2026-11-13' && u1.days === 5 && u1.half === 'full' && u1.fy === 2570 && !noDates(d), u1);
+    d = A.updateLeave(T, 'manual1', { kind: 'personal', emergency: true, start: '2026-11-10', end: '2026-11-10', half: 'pm' }).data;
+    const u2 = d.leaves.find(x => x.id === 'manual1');
+    ok('updateLeave half day', u2.kind === 'personal' && u2.emergency === true && u2.days === 0.5 && u2.half === 'pm', u2);
+    d = A.updateLeave(T, 'manual1', { kind: 'vacation', emergency: true, start: '2026-11-10', end: '2026-11-11', half: 'am', days: 1.5 }).data;
+    const u3 = d.leaves.find(x => x.id === 'manual1');
+    ok('updateLeave manual days, half ignored for ranges, emergency only personal', u3.days === 1.5 && u3.half === 'full' && !u3.emergency, u3);
+    ok('updateLeave overlap rejected', throws(() => A.updateLeave(T, 'manual1', { kind: 'sick', start: '2026-11-03', end: '2026-11-04' }), /ซ้อน/));
+    ok('updateLeave weekend only rejected', throws(() => A.updateLeave(T, 'manual1', { kind: 'sick', start: '2026-11-14', end: '2026-11-15' }), /วันทำการ/));
+    ok('updateLeave cross FY rejected', throws(() => A.updateLeave(T, 'manual1', { kind: 'sick', start: '2026-09-30', end: '2026-10-01' }), /ปีงบประมาณ/));
+    ok('updateLeave bad range rejected', throws(() => A.updateLeave(T, 'manual1', { kind: 'sick', start: '2026-11-12', end: '2026-11-11' }), /วันที่/));
+    ok('updateLeave HR only', throws(() => A.updateLeave(SL.token, 'manual1', { kind: 'sick', start: '2026-11-10', end: '2026-11-10' })));
+    ok('API exposes updateLeave', !!A.apiFn_('updateLeave'));
     d = A.deleteLeave(T, 'manual1').data;
     ok('deleteLeave', !d.leaves.some(x => x.id === 'manual1') && d.leaves.length === 1);
 
@@ -238,6 +254,11 @@ window.runServerTests = function () {
     ok('restoreLeave clears request columns', find(d, rq.id).cx === '' && !find(d, rq.id).cancelled && !find(d, rq.id).cxReviewedBy);
     d = A.cancelLeave(T, hrl.id, 'HR ยกเลิกเอง').data;
     ok('HR cancelLeave = approved cancel', find(d, hrl.id).cx === 'approved' && find(d, hrl.id).cxReviewedBy === 'นายทดสอบ ผู้ดูแล');
+    { const c = find(d, hrl.id);
+      ok('updateLeave on cancelled: dates locked', throws(() => A.updateLeave(T, hrl.id, { kind: c.kind, start: c.start, end: c.end, half: c.half, days: Number(c.days) + 1 }), /ยกเลิก/));
+      const k2 = c.kind === 'sick' ? 'vacation' : 'sick';
+      d = A.updateLeave(T, hrl.id, { kind: k2, start: c.start, end: c.end, half: c.half, days: c.days }).data;
+      ok('updateLeave on cancelled: kind still editable', find(d, hrl.id).kind === k2 && find(d, hrl.id).cancelled); }
     ok('API exposes approval fns', ['requestLeave', 'withdrawLeave', 'reviewLeave', 'requestCancel', 'withdrawCancel', 'reviewCancel'].every(f => !!A.apiFn_(f)));
     A.bootstrap(T).data.leaves.filter(x => x.staffId === st.id && x.start >= '2026-12-01').forEach(x => A.deleteLeave(T, x.id));
 
