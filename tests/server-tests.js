@@ -604,6 +604,32 @@ window.runServerTests = function () {
     ok('att: bad date / unknown staff rejected', throws(() => B.setAttendance(OT, 'x', [a.id], true), /วันที่/) && throws(() => B.setAttendance(OT, '2026-12-01', ['nobody'], true), /ไม่พบ/));
     ok('att: exposed to web API', !!o.api.apiFn_('setAttendance'));
     ok('plain staff still self-only', B.login('นายเอ ทดสอบ', ac).data.staff.length === 1);
+    // แจ้งเตือนประจำวัน (10:00 น. วันทำการ → วันทำการก่อนหน้า)
+    const hcid = cid('320050011111'), bcid = cid('320050022222'), G = 'กลุ่มงานยุทธศาสตร์และแผนงาน';
+    d = B.saveStaff(HT, { name: 'นายหัวหน้า ยุทธ', group: G, ptype: 'gov', head: true, cid: hcid }).data;
+    d = B.saveStaff(HT, { name: 'นายบี ยุทธ', group: G, ptype: 'gov', cid: bcid }).data;
+    const hd = d.staff.find(x => x.name === 'นายหัวหน้า ยุทธ'), bb = d.staff.find(x => x.name === 'นายบี ยุทธ');
+    ok('head flag saved + sheet column', hd.head === true && !bb.head && o.ss.getSheetByName('บุคลากร')._s.rows[0][13] === 'หัวหน้ากลุ่มงาน', hd);
+    ok('head flag cleared on edit', B.saveStaff(HT, { id: bb.id, name: bb.name, group: G, ptype: 'gov', head: false }).data.staff.find(x => x.id === bb.id).head === false);
+    B.setAttendance(HT, '2026-12-01', [a.id], true);
+    const NT = (who, iso, hh, all) => { const sr = B.staffRows_(); const me = sr.find(x => x.id === who.id);
+      return B.absentNotice_(me, sr, B.bootstrap(HT).data.leaves, !!all, new Date(iso + 'T' + String(hh - 7).padStart(2, '0') + ':30:00Z')); };
+    ok('notice: none before 10:00', NT(hd, '2026-12-02', 9) === null);
+    ok('notice: none on weekend', NT(hd, '2026-12-05', 11) === null);
+    let nt = NT(hd, '2026-12-02', 10);
+    ok('notice: head sees own group missing', nt && nt.date === '2026-12-01' && nt.scope === 'group' && nt.group === G && nt.self === true && nt.total === 3
+      && nt.missing.map(x => x.name).join('|') === ['นายบี ยุทธ', 'นายหัวหน้า ยุทธ'].sort((x, y) => x.localeCompare(y, 'th')).join('|'), nt);
+    ok('notice: only name/position/group sent', Object.keys(nt.missing[0]).sort().join() === 'group,id,level,name,position');
+    B.saveDuty(HT, { staffIds: [bb.id], start: '2026-12-01', end: '2026-12-01', place: 'x', subject: 'y' });
+    nt = NT(hd, '2026-12-02', 10);
+    ok('notice: duty counts as present', nt.missing.length === 1 && nt.missing[0].id === hd.id, nt.missing);
+    nt = NT(bb, '2026-12-02', 10);
+    ok('notice: plain staff self-only, no list', nt.scope === '' && nt.missing.length === 0 && nt.self === false);
+    nt = NT(off, '2026-12-02', 10, true);
+    ok('notice: officer/HR see all groups', nt.scope === 'all' && nt.self === false && nt.missing.some(x => x.id === hd.id) && !nt.missing.some(x => x.id === off.id || x.id === a.id));
+    ok('notice: Monday → Friday', NT(hd, '2026-12-07', 10).date === '2026-12-04');
+    ok('notice: skips holiday', NT(hd, '2026-12-11', 10).date === '2026-12-09');
+    ok('notice: in bootstrap data', 'notice' in B.login('นายบี ยุทธ', bcid).data);
   } catch (e) { out.push('CRASH5 ' + e.stack); }
   return out;
 };

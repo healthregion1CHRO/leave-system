@@ -294,6 +294,22 @@ table.wc-grid{border-collapse:separate;border-spacing:0;font-size:.8rem;width:ma
 .rj-form input{min-width:200px;padding:5px 8px}
 .kind-edit{display:block;margin-top:6px;border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:.82rem;cursor:pointer;text-align:left}
 .kind-edit:hover,.kind-edit:focus-visible{color:var(--accent-strong);text-decoration:underline}
+.ab-head{background:linear-gradient(120deg,var(--pend-soft),var(--surface))!important}
+.ab-head .badge{background:var(--pend)!important;color:#fff!important}
+.ab-note{margin:0;font-size:.95rem}
+.ab-day{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ab-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:.88rem}
+.ab-chip b{color:var(--pend)}
+.ab-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:46vh}
+.ab-list.tips{border-style:dashed;max-height:none}
+.ab-list li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.ab-list li:first-child{border-top:0}
+.ab-list .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--pend-soft);color:var(--pend);font-weight:700;flex:0 0 auto}
+.ab-list .nm{display:flex;flex-direction:column;min-width:0;flex:1}.ab-list .nm small{color:var(--muted);font-size:.82rem}
+.ab-list li.me{background:var(--pend-soft)}
+.ab-me{font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--pend);color:#fff}
+.ab-foot button{white-space:nowrap;flex:0 0 auto}.ab-foot-note{margin-right:auto;color:var(--muted);font-size:.82rem;align-self:center;flex:1 1 200px}
+@media (max-width:560px){.ab-foot{flex-wrap:wrap}.ab-foot-note{width:100%}}
 .el-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
 .el-grid .chk{display:inline-flex;align-items:center;gap:8px;padding:9px 0;font-weight:500}
 .el-err{color:var(--danger);font-size:.9rem;font-weight:600}
@@ -663,7 +679,7 @@ function gas(fn, args){
   });
 }
 function applyData(d){
-  S.me = d.me; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[]; S.duty = d.duty||[]; S.dutyPeople = d.dutyPeople||[];
+  S.me = d.me; S.notice = d.notice||null; S.isHR = !!d.isHR; S.isOfficer = !S.isHR && !!d.isOfficer; S.att = new Set((d.att||[]).map(a=>a.s+"|"+a.d)); S.staffReqs = d.staffReqs||[]; S.duty = d.duty||[]; S.dutyPeople = d.dutyPeople||[];
   S.config = {...DEFAULT_CONFIG, ...d.config, types: Object.keys(d.config.types||{}).length ? d.config.types : DEFAULT_CONFIG.types};
   const m = new Map();
   for(const st of d.staff) m.set(st.id, {...st, leaves:[], cancelled:[], pending:[], rejected:[], carry:{}, carryK:{sick:{}, personal:{}}});
@@ -692,7 +708,7 @@ async function call(fn, ...args){
   }finally{ S.busy = false; document.body.classList.remove("busy"); }
 }
 function saveToken(t){ try{ if(t) sessionStorage.setItem("leave.token", t); else sessionStorage.removeItem("leave.token"); }catch(e){} }
-function doLogout(silent){
+function doLogout(silent){ S.noticeClosed=false;
   const t=S.token; S.token=null; saveToken(null); S.staff=new Map(); S.myDoc=null; S.me=null; S.isHR=false; S.isOfficer=false; S.view="summary"; S.editStaff=null; S.delStaff=null; S.exported=null; S.pwModal=null; S.resetFor=null; S.reqOpen=false; S.draft=null; S.confirmKey=null;
   if(t && !silent) gas("logout",[t]).catch(()=>{});
   render();
@@ -782,6 +798,38 @@ function kindEditHtml(l){
 }
 // รายการที่ยกเลิกแล้ว/มีคำขอยกเลิก: แก้ได้เฉพาะประเภท (ตรงกับเงื่อนไขฝั่งเซิร์ฟเวอร์)
 const leaveDatesLocked = l => !!l && (l.cancelled || l.cx==="pending" || l.cx==="approved");
+// แจ้งเตือนประจำวัน (เซิร์ฟเวอร์คำนวณ S.notice ตั้งแต่ 10:00 น. ของวันทำการ) · กดรับทราบแล้ววันนั้นไม่ขึ้นซ้ำ
+const noticeKey = n => `leave.notice.${S.me?.id}.${n.today}`;
+function noticeShown(){
+  const n=S.notice; if(!n || S.noticeClosed) return false;
+  try{ if(localStorage.getItem(noticeKey(n))) return false; }catch(e){}
+  return n.self || (!!n.scope && n.missing.length>0);
+}
+const TH_DOW_FULL=["อาทิตย์","จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์"];
+const NOTICE_ICON='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.5"/></svg>';
+function noticeModal(){
+  if(!noticeShown()) return "";
+  const n=S.notice, list=n.scope && n.missing.length;
+  const day=`${TH_DOW_FULL[parseD(n.date).getUTCDay()]} ${thDate(n.date)}`;
+  const canWc=S.isHR||S.isOfficer;
+  const sub = list ? (n.scope==="all" ? `สำหรับ${S.isHR?"เจ้าหน้าที่ HR":"อำนวยการ"} · ทุกกลุ่มงาน` : `สำหรับหัวหน้ากลุ่มงาน · ${esc(n.group)}`) : `แจ้งเฉพาะคุณ · ${esc(S.me.name)}`;
+  const body = list ? `
+      <div class="ab-day"><span class="ab-chip">วันทำการ <b>${day}</b></span><span class="ab-chip">ยังไม่มีข้อมูล <b>${n.missing.length} คน</b></span><span class="ab-chip">จากทั้งหมด <b>${n.total} คน</b></span></div>
+      <p class="ab-note">บุคลากรต่อไปนี้ <b>ไม่ได้ถูกเช็คว่ามาทำงาน ไม่มีใบลา และไม่ได้ไปราชการ</b> ในวันดังกล่าว อาจเกิดจากลืมเช็คหรือยังไม่ได้ยื่นใบลา กรุณาตรวจสอบ</p>
+      <ul class="ab-list">${n.missing.map(m=>`<li class="${m.id===S.me.id?"me":""}"><span class="av" aria-hidden="true">${esc((m.name.replace(/^(นางสาว|นาง|นาย|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.)\s*/,"")||"?").charAt(0))}</span><span class="nm"><b>${esc(m.name)}</b><small>${esc([posLine(m), n.scope==="all"?m.group:""].filter(Boolean).join(" · ")||"–")}</small></span>${m.id===S.me.id?`<span class="ab-me">คุณ</span>`:""}</li>`).join("")}</ul>`
+    : `
+      <div class="ab-day"><span class="ab-chip">วันทำการ <b>${day}</b></span></div>
+      <p class="ab-note">ระบบยังไม่พบ <b>การเช็คมาทำงาน ใบลา หรือการไปราชการ</b> ของคุณในวันดังกล่าว</p>
+      <ul class="ab-list tips"><li><span class="nm"><b>ถ้ามาทำงาน</b><small>แจ้งเจ้าหน้าที่อำนวยการให้เช็ควันทำงาน</small></span></li>
+        <li><span class="nm"><b>ถ้าลา</b><small>ยื่นใบลาหรือแจ้ง HR ภายในวันนี้</small></span></li>
+        <li><span class="nm"><b>ถ้าไปราชการ</b><small>แจ้งเจ้าหน้าที่ให้บันทึกการไปราชการ</small></span></li></ul>`;
+  return `<div class="overlay" data-act="overlay"><div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="ntTitle" style="max-width:${list?580:520}px">
+    <div class="m-head ab-head"><span class="badge" aria-hidden="true">${NOTICE_ICON}</span><div><h3 id="ntTitle">${list?"สรุปผู้ที่ยังไม่มีข้อมูลการมาทำงานหรือการลา":"ยังไม่มีข้อมูลการมาทำงานหรือการลาของคุณ"}</h3><span class="muted" style="font-size:.85rem">${sub}</span></div></div>
+    <div class="m-body">${body}</div>
+    <div class="m-foot ab-foot"><span class="ab-foot-note">แจ้งทุกวันทำการ 10:00 น.${list?"":" · หัวหน้ากลุ่มงานและอำนวยการจะเห็นรายการนี้ด้วย"}</span>
+      ${list&&canWc?`<button type="button" class="ghost" data-act="notice-wc">ไปที่เช็ควันทำงาน</button>`:""}<button type="button" class="primary" data-act="notice-ok">รับทราบ</button></div></div></div>`;
+}
+function closeNotice(){ S.noticeClosed=true; try{ localStorage.setItem(noticeKey(S.notice),"1"); }catch(e){} }
 function editLeaveModal(){
   const e=S.editLeave, l=e && findLeave(e.id); if(!l) return "";
   const p=S.staff.get(l.staffId), locked=leaveDatesLocked(l);
@@ -1172,6 +1220,7 @@ function staffModal(){
         : `<select id="s_section" disabled><option value="">${e.group?"กลุ่มงานนี้ไม่มีงานย่อย":"เลือกกลุ่มงานก่อน"}</option></select>`}</label>
       <label class="field"><span>ประเภทบุคลากร</span><select id="s_type">${typeOpts}</select></label>
       <label class="field"><span>บทบาทในระบบ${!S.isHR?" (ตั้งบทบาทได้เฉพาะ HR)":""}</span>${!S.isHR?`<input value="${e.id?esc(e.role=="HR"?"เจ้าหน้าที่ HR":e.role==="อำนวยการ"?"เฉพาะอำนวยการ":"บุคลากร"):"บุคลากร"}" disabled>`:`<select id="s_role"><option value="บุคลากร" ${e.role!=="HR"&&e.role!=="อำนวยการ"?"selected":""}>บุคลากร (ดูการลาของตนเอง)</option><option value="อำนวยการ" ${e.role==="อำนวยการ"?"selected":""}>เฉพาะอำนวยการ (ติ๊กเช็ควันทำงาน + ขอเพิ่ม/ลบบุคลากร)</option><option value="HR" ${e.role==="HR"?"selected":""}>เจ้าหน้าที่ HR (จัดการทั้งระบบ)</option></select>`}</label>
+      <label class="field"><span>หัวหน้ากลุ่มงาน</span><span class="chk" style="display:inline-flex;align-items:center;gap:8px;padding:9px 0"><input type="checkbox" id="s_head" ${e.head?"checked":""}> เป็นหัวหน้ากลุ่มงาน (เห็นสรุปผู้ที่ยังไม่มีข้อมูลในกลุ่มงานตนเอง)</span></label>
       <label class="field"><span>เลขบัตรประชาชน 13 หลัก ${e.id?"(เว้นว่าง = ใช้รหัสผ่านเดิม)":"*"}</span><input id="s_cid" inputmode="numeric" autocomplete="off" maxlength="17" value="${esc(e.cid||"")}" placeholder="${e.id?"กรอกเมื่อต้องการรีเซ็ตรหัสผ่าน":"ใช้เป็นรหัสผ่านเริ่มต้น"}"></label>
       <div class="field wide"><div class="notice">ผู้ใช้งาน = ชื่อ-นามสกุลตามที่บันทึก · รหัสผ่านเริ่มต้น = เลขบัตรประชาชน ระบบเก็บเลขบัตรแบบเข้ารหัส ไม่เก็บตัวเลขจริง</div></div>
     </div></div>`}
@@ -1804,7 +1853,7 @@ function render(){
   }
   const $m = document.getElementById("modal");
   if(document.getElementById("s_name")) captureStaffForm();
-  const mh = S.pwModal ? pwModalHtml() : S.isHR && S.editLeave ? editLeaveModal() : S.isHR && S.exported?.dialog ? exportModal() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal());
+  const mh = (S.pwModal ? pwModalHtml() : S.isHR && S.editLeave ? editLeaveModal() : S.isHR && S.exported?.dialog ? exportModal() : !S.isHR && !(S.isOfficer && S.view==="staff") ? "" : (S.delStaff ? deleteModal() : S.resetFor ? resetModal() : staffModal())) || noticeModal();
   if(S._mh !== mh){ $m.innerHTML = mh; S._mh = mh; }
   document.body.style.overflow = mh ? "hidden" : "";
   if(aid){ const el=document.getElementById(aid); if(el){ el.focus(); try{ if(sel!=null) el.setSelectionRange(sel,sel); }catch(e){} } }
@@ -1827,6 +1876,8 @@ document.addEventListener("click", async ev => {
   if(a==="reset-close"){ S.resetFor=null; render(); return; }
   if(a==="edit-leave"){ const l=findLeave(id); if(!l) return; S.editLeave={id, kind:l.kind, emergency:!!l.emergency, start:l.start, end:l.end, half:l.half||"full", days:""}; render(); document.getElementById("el_kind")?.focus(); return; }
   if(a==="edit-leave-close"){ S.editLeave=null; render(); return; }
+  if(a==="notice-ok"){ closeNotice(); render(); return; }
+  if(a==="notice-wc"){ const d=S.notice.date; closeNotice(); S.view="workcheck"; S.wcMode="day"; S.wcDay=d; S.wcShow="all"; render(); window.scrollTo(0,0); return; }
   if(a==="preview"){ S.previewAs=id; render(); window.scrollTo(0,0); return; }
   if(a==="preview-close"){ S.previewAs=null; render(); return; }
   if(a==="wc-mode"){ S.wcMode=t.dataset.m; if(S.wcMode!=="day") S.wcYm=(S.wcDay||todayIso()).slice(0,7); render(); return; }
@@ -1886,7 +1937,7 @@ document.addEventListener("click", async ev => {
   }
 
 
-  else if(a==="new-staff"){ S.editStaff={id:null,name:"",position:"",level:"",group:"",section:"",ptype:"gov",role:"บุคลากร",cid:""}; render(); document.getElementById("s_name")?.focus(); }
+  else if(a==="new-staff"){ S.editStaff={id:null,name:"",position:"",level:"",group:"",section:"",ptype:"gov",role:"บุคลากร",head:false,cid:""}; render(); document.getElementById("s_name")?.focus(); }
   else if(a==="req-del-staff"){ const reason=(document.getElementById("del_reason")?.value||"").trim(); S.delStaff=null; try{ await call("requestStaffChange", {kind:"del", staffId:id, reason}); toast("ส่งคำขอลบแล้ว รอ HR อนุมัติ"); }catch(e){} }
   else if(a==="sreq-withdraw"){ try{ await call("withdrawStaffRequest", id); toast("ถอนคำขอแล้ว"); }catch(e){} }
   else if(a==="sreq-ok"){ S.sreqRj=null; try{ await call("reviewStaffRequest", id, "approved", ""); toast("อนุมัติคำขอแล้ว"); }catch(e){} }
@@ -1894,8 +1945,8 @@ document.addEventListener("click", async ev => {
   else if(a==="sreq-rj-cancel"){ S.sreqRj=null; render(); }
   else if(a==="ask-del-staff"){ captureStaffForm(); S.delStaff=id; render(); document.getElementById("confirmDel")?.focus(); }
   else if(a==="cancel-del"){ S.delStaff=null; render(); }
-  else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.editLeave) S.editLeave=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); } }
-  else if(a==="edit-staff"){ const p=S.staff.get(id); S.editStaff={id,name:p.name||"",position:p.position||"",level:p.level||"",group:groupOf(p),section:p.section||"",ptype:p.ptype||"gov",role:p.role||"บุคลากร",cid:""}; render(); document.getElementById("s_name")?.focus(); }
+  else if(a==="overlay"){ if(ev.target===t && !ev.target.closest(".cal")){ if(S.pwModal) S.pwModal=null; else if(S.editLeave) S.editLeave=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else if(S.editStaff) S.editStaff=null; else if(noticeShown()) closeNotice(); render(); } }
+  else if(a==="edit-staff"){ const p=S.staff.get(id); S.editStaff={id,name:p.name||"",position:p.position||"",level:p.level||"",group:groupOf(p),section:p.section||"",ptype:p.ptype||"gov",role:p.role||"บุคลากร",head:!!p.head,cid:""}; render(); document.getElementById("s_name")?.focus(); }
   else if(a==="cancel-staff"){ S.editStaff=null; render(); }
   else if(a==="del-staff"){ const nm=S.staff.get(id)?.name||""; S.delStaff=null; if(S.editStaff?.id===id) S.editStaff=null; if(S.personId===id && S.view==="person") S.view="summary"; render();
     try{ await call("deleteStaff", id); toast(`ลบ ${nm} แล้ว`); }catch(e){} }
@@ -1948,7 +1999,7 @@ document.addEventListener("keydown", ev => {
     if(ev.key==="Enter"){ ev.preventDefault(); if(open && SP.items[SP.idx]) spPick(SP.items[SP.idx]._id); return; }
     if(ev.key==="Escape" && open){ ev.preventDefault(); ev.stopPropagation(); spClose(); return; }
   }
- if(ev.key==="Escape" && S.tdp){ S.tdp=null; render(); return; } if(ev.key==="Escape" && (S.exported||S.delStaff||S.editStaff||S.resetFor||S.pwModal||S.editLeave)){ if(S.pwModal) S.pwModal=null; else if(S.editLeave) S.editLeave=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else S.editStaff=null; render(); return; } if(ev.key==="Enter" && ev.target.matches("tr[data-act]")) ev.target.click(); });
+ if(ev.key==="Escape" && S.tdp){ S.tdp=null; render(); return; } if(ev.key==="Escape" && (S.exported||S.delStaff||S.editStaff||S.resetFor||S.pwModal||S.editLeave||noticeShown())){ if(S.pwModal) S.pwModal=null; else if(S.editLeave) S.editLeave=null; else if(S.exported) S.exported=null; else if(S.delStaff) S.delStaff=null; else if(S.resetFor) S.resetFor=null; else if(S.editStaff) S.editStaff=null; else if(noticeShown()) closeNotice(); render(); return; } if(ev.key==="Enter" && ev.target.matches("tr[data-act]")) ev.target.click(); });
 $fy.addEventListener("change", () => { S.fy = Number($fy.value); render(); });
 
 function readDraft(){
@@ -1983,7 +2034,7 @@ function captureTypeForm(){
 function captureStaffForm(){
   const e=S.editStaff; if(!e) return; const g=id=>document.getElementById(id);
   if(g("s_name")) e.name=g("s_name").value; if(g("s_pos")) e.position=g("s_pos").value; if(g("s_level")) e.level=g("s_level").value; if(g("s_group")) e.group=g("s_group").value; if(g("s_section") && !g("s_section").disabled) e.section=g("s_section").value; else if(g("s_section")) e.section="";
-  if(g("s_type")) e.ptype=g("s_type").value; if(g("s_role")) e.role=g("s_role").value; if(g("s_cid")) e.cid=g("s_cid").value; if(g("s_reason")) e.reason=g("s_reason").value;
+  if(g("s_type")) e.ptype=g("s_type").value; if(g("s_role")) e.role=g("s_role").value; if(g("s_cid")) e.cid=g("s_cid").value; if(g("s_reason")) e.reason=g("s_reason").value; if(g("s_head")) e.head=g("s_head").checked;
 }
 document.addEventListener("change", ev => {
   const id = ev.target.id || ev.target.name;
@@ -2118,7 +2169,7 @@ document.addEventListener("submit", async ev => {
     if(!e.id && S.isHR && cid.length!==13){ toast("กรอกเลขบัตรประชาชน 13 หลัก เพื่อใช้เป็นรหัสผ่านเริ่มต้น"); document.getElementById("s_cid")?.focus(); return; }
     if(e.id && cid && cid.length!==13){ toast("เลขบัตรประชาชนต้องมี 13 หลัก"); return; }
     try{
-      await call("saveStaff", {id:e.id, name:e.name.trim(), position:e.position.trim(), level:e.level||"", group:e.group.trim(), section:e.section.trim(), ptype:e.ptype, role:e.role, cid});
+      await call("saveStaff", {id:e.id, name:e.name.trim(), position:e.position.trim(), level:e.level||"", group:e.group.trim(), section:e.section.trim(), ptype:e.ptype, role:e.role, head:!!e.head, cid});
       toast(e.id?"บันทึกข้อมูลบุคลากรแล้ว":"เพิ่มบุคลากรแล้ว"); S.editStaff=null; render();
     }catch(err){}
   }

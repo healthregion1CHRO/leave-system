@@ -87,7 +87,7 @@
         computeDigest: (alg, str) => sha256(new TextEncoder().encode(str)),
         base64Encode: b => btoa(String.fromCharCode(...b.map(x => x & 0xff))),
         DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
-        formatDate: (d, tz, f) => { const t = new Date(d.getTime() + 7 * 3600e3); return t.toISOString().slice(0, 10); },
+        formatDate: (d, tz, f) => { const t = new Date(d.getTime() + 7 * 3600e3); return f === 'H' ? String(t.getUTCHours()) : t.toISOString().slice(0, 10); },
       },
       CacheService: { getScriptCache: () => ({ get: k => { if (k.length > 250) throw new Error('cache key too long'); return cache.has(k) ? cache.get(k) : null; }, put: (k, v) => { if (k.length > 250) throw new Error('cache key too long'); cache.set(k, v); }, remove: k => cache.delete(k) }) },
       LockService: { getScriptLock: () => ({ tryLock: () => { if (lockHeld) throw new Error('NESTED LOCK'); lockHeld = true; return true; }, releaseLock: () => { lockHeld = false; } }) },

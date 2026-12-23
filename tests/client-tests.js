@@ -622,6 +622,28 @@
       ok('officer sees results', /อนุมัติแล้ว/.test($('#app').innerText) && /ไม่อนุมัติ/.test($('#app').innerText) && /ยังปฏิบัติงาน/.test($('#app').innerText));
       await click('[data-act="tab"][data-v="mine"]');
       ok('officer can open own leave page', /การลาของฉัน/.test($('#app').innerText));
+      // แจ้งเตือนประจำวัน: ฉีดข้อมูล notice ผ่าน login เพื่อไม่ขึ้นกับเวลาจริง
+      const realLogin = A.login;
+      const inject = nt => { A.login = (...x) => { const r = realLogin(...x); if (r && r.data) r.data.notice = nt; return r; }; };
+      try { Object.keys(localStorage).filter(k => k.startsWith('leave.notice.')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+      const NOW = { date: '2026-12-01', today: '2026-12-02' };
+      await click('[data-act="logout"]'); await wait(150);
+      inject(Object.assign({ self: true, scope: '', group: '', total: 0, missing: [] }, NOW));
+      await login('นางอำนวย ตรวจงาน', OF_CID); if ($('#pwForm')) await click('[data-act="pw-close"]');
+      ok('notice: self window shown', /ยังไม่มีข้อมูลการมาทำงานหรือการลาของคุณ/.test($('#modal').innerText) && /อังคาร 1/.test($('#modal').innerText), $('#modal').innerText.slice(0, 200));
+      await click('[data-act="notice-ok"]');
+      ok('notice: รับทราบ closes', !$('#ntTitle'));
+      await click('[data-act="logout"]'); await wait(150);
+      await login('นางอำนวย ตรวจงาน', OF_CID); if ($('#pwForm')) await click('[data-act="pw-close"]');
+      ok('notice: not shown again same day', !$('#ntTitle'));
+      await click('[data-act="logout"]'); await wait(150);
+      inject({ self: false, scope: 'all', group: '', total: 5, missing: [{ id: 'x1', name: 'นายสมมติ ทดลอง', position: 'นักวิชาการ', level: '', group: 'กลุ่มงานทดลอง' }], date: '2026-12-01', today: '2026-12-03' });
+      await login('นางอำนวย ตรวจงาน', OF_CID); if ($('#pwForm')) await click('[data-act="pw-close"]');
+      ok('notice: summary list shown', /สรุปผู้ที่ยังไม่มีข้อมูล/.test($('#modal').innerText) && /นายสมมติ ทดลอง/.test($('#modal').innerText) && /กลุ่มงานทดลอง/.test($('#modal').innerText));
+      await click('[data-act="notice-wc"]');
+      ok('notice: go to workcheck on that day', !$('#ntTitle') && document.querySelector('[data-act="tab"][data-v="workcheck"]').classList.contains('active') || /เช็ควันทำงาน/.test($('#app').innerText));
+      A.login = realLogin;
+      try { Object.keys(localStorage).filter(k => k.startsWith('leave.notice.')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
     } catch (e) { log.push('CRASH ' + e.stack); }
     ok('no JS errors', window.__errors.length === 0, JSON.stringify(window.__errors));
     return log;
