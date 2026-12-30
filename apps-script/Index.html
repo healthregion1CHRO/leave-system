@@ -798,11 +798,9 @@ function kindEditHtml(l){
 }
 // รายการที่ยกเลิกแล้ว/มีคำขอยกเลิก: แก้ได้เฉพาะประเภท (ตรงกับเงื่อนไขฝั่งเซิร์ฟเวอร์)
 const leaveDatesLocked = l => !!l && (l.cancelled || l.cx==="pending" || l.cx==="approved");
-// แจ้งเตือนประจำวัน (เซิร์ฟเวอร์คำนวณ S.notice ตั้งแต่ 10:00 น. ของวันทำการ) · กดรับทราบแล้ววันนั้นไม่ขึ้นซ้ำ
-const noticeKey = n => `leave.notice.${S.me?.id}.${n.today}`;
+// แจ้งเตือนประจำวัน (เซิร์ฟเวอร์คำนวณ S.notice ตั้งแต่ 10:00 น. ของวันทำการ) · ขึ้นทุกครั้งที่เข้าสู่ระบบหรือรีเฟรชหน้า (รับทราบ = ปิดเฉพาะหน้าที่เปิดอยู่)
 function noticeShown(){
   const n=S.notice; if(!n || S.noticeClosed) return false;
-  try{ if(localStorage.getItem(noticeKey(n))) return false; }catch(e){}
   return n.self || (!!n.scope && n.missing.length>0);
 }
 const TH_DOW_FULL=["อาทิตย์","จันทร์","อังคาร","พุธ","พฤหัสบดี","ศุกร์","เสาร์"];
@@ -829,7 +827,7 @@ function noticeModal(){
     <div class="m-foot ab-foot"><span class="ab-foot-note">แจ้งทุกวันทำการ 10:00 น.${list?"":" · หัวหน้ากลุ่มงานและอำนวยการจะเห็นรายการนี้ด้วย"}</span>
       ${list&&canWc?`<button type="button" class="ghost" data-act="notice-wc">ไปที่เช็ควันทำงาน</button>`:""}<button type="button" class="primary" data-act="notice-ok">รับทราบ</button></div></div></div>`;
 }
-function closeNotice(){ S.noticeClosed=true; try{ localStorage.setItem(noticeKey(S.notice),"1"); }catch(e){} }
+function closeNotice(){ S.noticeClosed=true; }
 function editLeaveModal(){
   const e=S.editLeave, l=e && findLeave(e.id); if(!l) return "";
   const p=S.staff.get(l.staffId), locked=leaveDatesLocked(l);
