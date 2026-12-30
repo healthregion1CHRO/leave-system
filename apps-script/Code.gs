@@ -1083,17 +1083,14 @@ function dutyFor_(me, all, staffById) {
   });
 }
 
-// แจ้งเตือนประจำวัน: ทุกวันทำการ ตั้งแต่ 10:00 น. (เวลาไทย) ตรวจวันทำการก่อนหน้า
+// แจ้งเตือนเมื่อเข้าสู่ระบบ: ทุกวัน ทุกเวลา (รวมวันหยุด) ตรวจวันทำการก่อนหน้า (เวลาไทย)
 // ผู้ที่ไม่ถูกติ๊กมาทำงาน ไม่มีใบลา (อนุมัติ/รอพิจารณา ที่ไม่ถูกยกเลิก) และไม่ได้ไปราชการ
 // เจ้าตัวเห็นเฉพาะของตนเอง (self) · หัวหน้ากลุ่มงานเห็นรายชื่อในกลุ่มงานตนเอง · HR/อำนวยการเห็นทุกกลุ่มงาน
 // รายชื่อส่งเฉพาะ ชื่อ ตำแหน่ง ระดับ กลุ่มงาน (ไม่ส่งรายละเอียดอื่น)
-var NOTICE_HOUR = 10;
 function absentNotice_(me, staff, leaves, all, now) {
   var today = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd');
-  var hour = Number(Utilities.formatDate(now, 'Asia/Bangkok', 'H'));
   var hol = holidayMap_();
   var isWork = function (d) { var wd = new Date(d + 'T00:00:00Z').getUTCDay(); return wd !== 0 && wd !== 6 && !hol[d]; };
-  if (hour < NOTICE_HOUR || !isWork(today)) return null;
   var day = addDays_(today, -1), guard = 0;
   while (!isWork(day) && guard++ < 60) day = addDays_(day, -1);
   if (!isWork(day)) return null;

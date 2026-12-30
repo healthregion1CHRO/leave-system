@@ -798,7 +798,7 @@ function kindEditHtml(l){
 }
 // รายการที่ยกเลิกแล้ว/มีคำขอยกเลิก: แก้ได้เฉพาะประเภท (ตรงกับเงื่อนไขฝั่งเซิร์ฟเวอร์)
 const leaveDatesLocked = l => !!l && (l.cancelled || l.cx==="pending" || l.cx==="approved");
-// แจ้งเตือนประจำวัน (เซิร์ฟเวอร์คำนวณ S.notice ตั้งแต่ 10:00 น. ของวันทำการ) · ขึ้นทุกครั้งที่เข้าสู่ระบบหรือรีเฟรชหน้า (รับทราบ = ปิดเฉพาะหน้าที่เปิดอยู่)
+// แจ้งเตือนเมื่อเข้าสู่ระบบ (เซิร์ฟเวอร์คำนวณ S.notice จากวันทำการก่อนหน้า ทุกวัน ทุกเวลา) · ขึ้นทุกครั้งที่เข้าสู่ระบบหรือรีเฟรชหน้า (รับทราบ = ปิดเฉพาะหน้าที่เปิดอยู่)
 function noticeShown(){
   const n=S.notice; if(!n || S.noticeClosed) return false;
   return n.self || (!!n.scope && n.missing.length>0);
@@ -824,7 +824,7 @@ function noticeModal(){
   return `<div class="overlay" data-act="overlay"><div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="ntTitle" style="max-width:${list?580:520}px">
     <div class="m-head ab-head"><span class="badge" aria-hidden="true">${NOTICE_ICON}</span><div><h3 id="ntTitle">${list?"สรุปผู้ที่ยังไม่มีข้อมูลการมาทำงานหรือการลา":"ยังไม่มีข้อมูลการมาทำงานหรือการลาของคุณ"}</h3><span class="muted" style="font-size:.85rem">${sub}</span></div></div>
     <div class="m-body">${body}</div>
-    <div class="m-foot ab-foot"><span class="ab-foot-note">แจ้งทุกวันทำการ 10:00 น.${list?"":" · หัวหน้ากลุ่มงานและอำนวยการจะเห็นรายการนี้ด้วย"}</span>
+    <div class="m-foot ab-foot"><span class="ab-foot-note">แจ้งทุกครั้งที่เข้าสู่ระบบ จนกว่าจะมีข้อมูล${list?"":" · หัวหน้ากลุ่มงานและอำนวยการจะเห็นรายการนี้ด้วย"}</span>
       ${list&&canWc?`<button type="button" class="ghost" data-act="notice-wc">ไปที่เช็ควันทำงาน</button>`:""}<button type="button" class="primary" data-act="notice-ok">รับทราบ</button></div></div></div>`;
 }
 function closeNotice(){ S.noticeClosed=true; }
